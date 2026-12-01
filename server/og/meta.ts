@@ -35,10 +35,12 @@ export function withShare(response: Response, share: Share) {
  * troca as etiquetas. Qualquer problema: devolve a página como está (o site funciona igual).
  */
 export async function personalize(next: () => Promise<Response>, build: () => Promise<Share | null>) {
-  const response = await next();
+  // Página e dados ao mesmo tempo; dado que demora (não está no banco e a fonte está lenta) não segura
+  // quem abriu o link: passou de 1,5 s, vai a prévia padrão
+  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500));
+  const [response, share] = await Promise.all([next(), Promise.race([build().catch(() => null), timeout])]);
   if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return response;
   try {
-    const share = await build();
     if (!share) return response;
     const personalized = withShare(response, share);
     const headers = new Headers(personalized.headers);
