@@ -5,6 +5,8 @@
  * 2. Depois de cada treino, qualificação ou corrida, guarda os dados da sessão do OpenF1
  *    (liberados no plano gratuito 30 minutos depois do fim).
  * 3. Renova o que venceu e algum visitante pediu nos últimos 2 dias.
+ * 4. Com a folga que sobrar, completa as sessões mais antigas da temporada que ainda faltam no banco.
+ *    Assim quem navega entre as etapas não depende do OpenF1 (que recusa consultas em excesso).
  *
  * O plano gratuito limita cada execução a ~50 consultas ao banco e requisições externas,
  * então cada rodada busca no máximo MAX_FETCHES itens; o resto fica para a próxima.
@@ -34,12 +36,16 @@ const QUALIFYING_ENDPOINTS = [...SESSION_ENDPOINTS, "starting_grid"];
 const RACE_ENDPOINTS = [...SESSION_ENDPOINTS, "position"];
 const isQualifying = (name: string) => /^(qualifying|sprint qualifying|sprint shootout)$/i.test(name);
 const isRace = (name: string) => /^(race|sprint)$/i.test(name);
+// Testes de pré-temporada ficam de fora: voltas demais para caber no banco (seriam buscadas toda vez)
+const isWeekendSession = (name: string) => /^(practice [123]|qualifying|sprint qualifying|sprint shootout|sprint|race)$/i.test(name);
+const endpointsFor = (name: string) => (isQualifying(name) ? QUALIFYING_ENDPOINTS : isRace(name) ? RACE_ENDPOINTS : SESSION_ENDPOINTS);
 
 interface Session {
   session_key: number;
   session_name: string;
   date_start: string;
   date_end: string;
+  is_cancelled?: boolean;
 }
 
 interface Candidate {
@@ -86,7 +92,7 @@ export async function runSync(env: CacheEnv) {
     ? []
     : [
         ...recent.flatMap((session) =>
-          (isQualifying(session.session_name) ? QUALIFYING_ENDPOINTS : isRace(session.session_name) ? RACE_ENDPOINTS : SESSION_ENDPOINTS).map((path) => ({
+          endpointsFor(session.session_name).map((path) => ({
             req: { source: "openf1", path, query: `session_key=${session.session_key}` } as CacheRequest,
             sessionEnd: Date.parse(session.date_end),
           })),
@@ -112,6 +118,24 @@ export async function runSync(env: CacheEnv) {
   for (const { key } of requested) {
     const req = requestFromKey(key);
     if (!keys.includes(key) && !(openF1Blocked && req.source === "openf1")) due.push({ req });
+  }
+
+  // Folga: sessões mais antigas que ainda faltam no banco, das mais recentes para as mais antigas
+  if (!openF1Blocked && due.length < MAX_FETCHES) {
+    const { results: stored } = await env.DB.prepare("SELECT key FROM cache WHERE key LIKE 'openf1:%session_key=%'").all<{ key: string }>();
+    const have = new Set(stored.map((row) => row.key));
+    const older = sessions
+      .filter((session) => !session.is_cancelled && isWeekendSession(session.session_name) && Date.parse(session.date_end) + RULINGS_SETTLE < startedAt)
+      .sort((a, b) => Date.parse(b.date_end) - Date.parse(a.date_end));
+    const missing: Candidate[] = [];
+    for (const session of older) {
+      for (const path of endpointsFor(session.session_name)) {
+        const req: CacheRequest = { source: "openf1", path, query: `session_key=${session.session_key}` };
+        if (!have.has(cacheKey(req))) missing.push({ req, sessionEnd: Date.parse(session.date_end) });
+      }
+    }
+    due.push(...missing.slice(0, MAX_FETCHES - due.length));
+    if (missing.length) notes.push(`${missing.length} itens de sessões antigas ainda por guardar`);
   }
 
   for (const candidate of due.slice(0, MAX_FETCHES)) {

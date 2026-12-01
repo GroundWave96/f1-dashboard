@@ -147,8 +147,35 @@ export class OpenF1Unavailable extends Error {
   }
 }
 
-async function openF1<T>(endpoint: string, query: string): Promise<T> {
+// Excesso de consultas (429) ou instabilidade: o OpenF1 gratuito aceita 3 por segundo e 30 por minuto.
+// Quem troca de sessão rápido pode passar disso; o site espera um pouco e tenta de novo antes de mostrar erro.
+const RETRY_WAITS = [2500, 6000, 12000];
+const inFlight = new Map<string, Promise<unknown>>();
+
+function openF1<T>(endpoint: string, query: string): Promise<T> {
   const path = `${endpoint}?${query}`;
+  // O mesmo pedido já a caminho (ex.: voltou para uma sessão que ainda carregava): aproveita
+  let pending = inFlight.get(path) as Promise<T> | undefined;
+  if (!pending) {
+    pending = openF1WithRetry<T>(path).finally(() => inFlight.delete(path));
+    inFlight.set(path, pending);
+  }
+  return pending;
+}
+
+async function openF1WithRetry<T>(path: string): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await openF1Once<T>(path);
+    } catch (error) {
+      const retryable = error instanceof OpenF1Unavailable && (error.status === 429 || error.status >= 500);
+      if (!retryable || attempt >= RETRY_WAITS.length) throw error;
+      await new Promise((resolve) => setTimeout(resolve, RETRY_WAITS[attempt] + Math.random() * 1000));
+    }
+  }
+}
+
+async function openF1Once<T>(path: string): Promise<T> {
   try {
     const res = await fetch(`${SITE_API}${path}`);
     const isJson = res.headers.get("content-type")?.includes("json");

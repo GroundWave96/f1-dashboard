@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useLanguage } from "../../../i18n/LanguageContext";
-import { gridReasons, loadFiaEvent } from "../../../lib/fia";
+import { type GridReason, loadGridReasons } from "../../../lib/fia";
 import { useAsyncData } from "../../../lib/hooks";
 import { type DriverSummary, gridChange, isQualifyingKind, type OF1Meeting, type SessionKind } from "../../../lib/openf1";
 
@@ -30,14 +30,24 @@ export function GridDelta({ change }: { change: number | null }) {
  * (Quem perde posições do resultado para o grid só pode ter sido punido; os outros sobem por consequência.)
  * O motivo vem dos documentos dos comissários da FIA, quando o título deixa claro (troca de peças etc.).
  */
-export function GridPenalties({ rows, kind, meeting }: { rows: DriverSummary[]; kind: SessionKind | null; meeting: OF1Meeting | null }) {
+interface GridPenaltiesProps {
+  rows: DriverSummary[];
+  kind: SessionKind | null;
+  meeting: OF1Meeting | null;
+  // Largada da corrida que usa este grid (ms)
+  until: number | null;
+}
+
+export function GridPenalties({ rows, kind, meeting, until }: GridPenaltiesProps) {
   const { dict } = useLanguage();
   const t = dict.session;
   const place = usePlace();
   const penalized = isQualifyingKind(kind) ? rows.filter((row) => (gridChange(row, kind) ?? 0) < 0) : [];
   // Só busca os documentos quando há alguém punido; o cartão aparece na hora e o motivo entra quando chega
-  const fia = useAsyncData(penalized.length && meeting ? `fia:${meeting.meeting_key}` : null, () => loadFiaEvent(meeting!));
+  const cars = penalized.map((row) => row.driver.driver_number);
+  const fia = useAsyncData(penalized.length && meeting ? `fia:${meeting.meeting_key}:${cars.join(",")}:${until}` : null, () => loadGridReasons(meeting!, cars, until));
   if (!penalized.length) return null;
+  const reasonText = (reason: GridReason) => (reason.kind === "other" ? reason.text : t.gridReasons[reason.kind]);
 
   return (
     <div className="reveal glass flex flex-col gap-3 rounded-2xl border-amber-500/30 px-4 py-3.5 lg:flex-row lg:items-center lg:gap-5" style={{ "--i": 2 } as React.CSSProperties}>
@@ -65,7 +75,7 @@ export function GridPenalties({ rows, kind, meeting }: { rows: DriverSummary[]; 
       </div>
       <ul className="flex flex-wrap gap-1.5">
         {penalized.map((row) => {
-          const reasons = meeting ? gridReasons(fia.data, row.driver.driver_number, meeting) : [];
+          const reasons = fia.data?.byCar.get(row.driver.driver_number) ?? [];
           return (
             <li key={row.driver.driver_number} className="flex items-stretch gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] py-1 pl-1.5 pr-2.5 text-xs">
               <span className="w-1 shrink-0 rounded-full" style={{ backgroundColor: row.color }} aria-hidden="true" />
@@ -77,7 +87,7 @@ export function GridPenalties({ rows, kind, meeting }: { rows: DriverSummary[]; 
                   </span>
                 </span>
                 {reasons.length > 0 && (
-                  <span className="text-[11px] leading-snug text-zinc-400 animate-in fade-in duration-300">{reasons.map((reason) => t.gridReasons[reason]).join(" · ")}</span>
+                  <span className="text-[11px] leading-snug text-zinc-400 animate-in fade-in duration-300">{reasons.map(reasonText).join(" · ")}</span>
                 )}
               </span>
             </li>

@@ -8,7 +8,7 @@
  *
  * A terceira fonte, "fia", são os documentos dos comissários de cada etapa (server/fia.ts).
  */
-import { FiaError, fetchFiaEvent } from "./fia";
+import { FiaError, fetchFiaDecision, fetchFiaEvent } from "./fia";
 
 export type Source = "jolpica" | "openf1" | "fia";
 
@@ -103,6 +103,13 @@ export function parseRequest(source: string, path: string, rawQuery: string): Ca
     return { source, path, query };
   }
 
+  if (source === "fia" && path === "decision") {
+    // "decision?file=<nome do PDF>": a decisão de um documento (lida do PDF)
+    const file = parts.length === 1 && parts[0].startsWith("file=") ? safeDecode(parts[0].slice(5)) : null;
+    if (!file || file.length > 250 || !/^[\w.%()'-]+\.pdf$/i.test(file)) throw new BadRequestError("Documento inválido");
+    return { source, path, query };
+  }
+
   if (source === "fia") {
     // Só "documents?event=<nome da etapa>&year=<ano>"
     const event = parts.find((part) => part.startsWith("event="));
@@ -119,6 +126,14 @@ export function parseRequest(source: string, path: string, rawQuery: string): Ca
   throw new BadRequestError("Fonte desconhecida");
 }
 
+function safeDecode(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
+
 export const cacheKey = (req: CacheRequest) => `${req.source}:${req.path}${req.query ? `?${req.query}` : ""}`;
 
 /** Caminho inverso: transforma uma chave do banco de volta em pedido (usado pelo Worker). */
@@ -133,6 +148,7 @@ const upstreamUrl = (req: CacheRequest) => `${UPSTREAM[req.source as Exclude<Sou
 async function fetchFia(req: CacheRequest): Promise<string> {
   const params = new URLSearchParams(req.query);
   try {
+    if (req.path === "decision") return JSON.stringify({ decision: await fetchFiaDecision(params.get("file") ?? "") });
     const event = await fetchFiaEvent(Number(params.get("year")), params.get("event") ?? "");
     return JSON.stringify(event ?? { page: null, docs: [] });
   } catch (error) {
@@ -201,6 +217,8 @@ async function policyFor(env: CacheEnv, req: CacheRequest, body: string, now: nu
   const year = Number(params.get("year"));
   if (year && year < currentYear) return done;
 
+  // Decisão de um documento: não muda (correções saem como documento novo)
+  if (req.source === "fia" && req.path === "decision") return done;
   if (req.source === "fia") {
     // Novos documentos saem durante o fim de semana e até alguns dias depois; aí a lista não muda mais
     const dates = ((JSON.parse(body) as { docs?: { date: string | null }[] }).docs ?? []).map((d) => Date.parse(d.date ?? "")).filter(Number.isFinite);

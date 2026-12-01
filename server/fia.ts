@@ -7,6 +7,8 @@
  * Se a FIA mudar a página, a lista simplesmente volta vazia e o site segue sem os motivos.
  */
 
+import { pdfText } from "./pdf";
+
 export const FIA_SITE = "https://www.fia.com";
 const CHAMPIONSHIP = `${FIA_SITE}/documents/championships/fia-formula-one-world-championship-14`;
 
@@ -98,7 +100,8 @@ export function parseDocs(html: string): FiaDoc[] {
     if (!href || !m) continue;
     docs.push({
       doc: Number(m[1]),
-      type: m[2].trim(),
+      // "Corrected Infringement", "(Infringement" → sem sinais soltos
+      type: m[2].replace(/[^\w ]/g, "").trim(),
       car: Number(m[3]),
       reason: m[4].trim(),
       date: stamp ? isoDate(stamp[1], stamp[2] ?? "") : null,
@@ -126,4 +129,19 @@ export async function fetchFiaEvent(year: number, eventName: string): Promise<Fi
   if (!event) return null;
 
   return { page: event.url, docs: parseDocs(await page(event.url)) };
+}
+
+/**
+ * Texto da decisão de um documento ("Drop of 3 grid positions for the next Sprint/Race..." ou "Warning"),
+ * lido do PDF. `file` é o nome do arquivo em /system/files/decision-document/.
+ */
+export async function fetchFiaDecision(file: string): Promise<string | null> {
+  const res = await fetch(`${FIA_SITE}/system/files/decision-document/${file}`, {
+    headers: { accept: "application/pdf", "user-agent": "f1dash (https://f1dash.pages.dev)" },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new FiaError(res.status);
+  const text = (await pdfText(new Uint8Array(await res.arrayBuffer()))).replace(/\s+/g, " ");
+  const decision = text.match(/\bDecision\b\s*:?\s*(.{3,400}?)\s*\bReason\b/)?.[1];
+  return decision ? decision.replace(/^Driver\s*:\s*/i, "").trim().slice(0, 300) : null;
 }

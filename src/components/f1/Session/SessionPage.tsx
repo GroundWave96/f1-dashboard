@@ -114,6 +114,9 @@ export default function SessionPage() {
     .sort((a, b) => Date.parse(b.date_start) - Date.parse(a.date_start));
   const meetingSessions = sessions.filter((s) => s.meeting_key === selected.meeting_key);
   const kind = sessionKind(selected);
+  // Largada da corrida que usa o grid desta qualificação (Qualificação Sprint → Sprint)
+  const gridTarget = meetingSessions.find((s) => sessionKind(s) === (kind === "sprintQualifying" ? "sprint" : "race"));
+  const gridUntil = gridTarget ? Date.parse(gridTarget.date_start) : null;
 
   return (
     <div className="shell flex flex-col gap-4 sm:gap-5 py-4 sm:py-6">
@@ -192,7 +195,7 @@ export default function SessionPage() {
       ) : (
         <div key={selected.session_key} className="swap-in flex flex-col gap-4 sm:gap-5">
           <SessionPodium rows={data.data.rows} kind={kind} />
-          <GridPenalties rows={data.data.rows} kind={kind} meeting={meeting ?? null} />
+          <GridPenalties rows={data.data.rows} kind={kind} meeting={meeting ?? null} until={gridUntil} />
           <div className="grid items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
             <TimingTable rows={data.data.rows} kind={kind} fastestLap={data.data.fastest?.lap ?? null} hasGrid={data.data.hasGrid} />
             <TopSpeed rows={data.data.rows} />
