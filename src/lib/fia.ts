@@ -29,6 +29,7 @@ export type GridReasonKind =
   | "yellowFlag"
   | "redFlag"
   | "collision"
+  | "incident"
   | "instructions"
   | "unsafeRelease"
   | "pitSpeeding"
@@ -68,8 +69,14 @@ async function loadFiaEvent(meeting: OF1Meeting): Promise<FiaEvent> {
 const fileParam = (url: string) =>
   encodeURIComponent(url.slice(url.lastIndexOf("/") + 1)).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
 
+// Uma nova tentativa se a FIA não responder (ela recusa pedidos em sequência rápida)
 async function loadDecision(doc: FiaDoc) {
-  return (await getJson<{ decision: string | null }>(`/api/fia/decision?file=${fileParam(doc.url)}`))?.decision ?? null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const data = await getJson<{ decision: string | null }>(`/api/fia/decision?file=${fileParam(doc.url)}`);
+    if (data) return data.decision;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  return null;
 }
 
 // Troca de peças além do limite e mudanças em parque fechado: sempre punição no grid (ou largada do box)
@@ -85,6 +92,7 @@ function incidentKind(reason: string): GridReasonKind {
   if (/yellow/i.test(reason)) return "yellowFlag";
   if (/red flag/i.test(reason)) return "redFlag";
   if (/collision/i.test(reason)) return "collision";
+  if (/incident/i.test(reason)) return "incident";
   if (/race director|instruction/i.test(reason)) return "instructions";
   if (/unsafe release/i.test(reason)) return "unsafeRelease";
   if (/speed/i.test(reason)) return "pitSpeeding";
@@ -100,34 +108,41 @@ const DAY = 86_400_000;
 
 /**
  * Motivos das punições no grid de cada carro, nesta etapa.
- * `until`: largada da corrida que usa este grid (decisões depois dela valem para a próxima etapa).
+ * `until`: largada da corrida que usa este grid. `sprint`: o grid é o da Sprint (a corrida vem depois).
  */
-export async function loadGridReasons(meeting: OF1Meeting, cars: number[], until: number | null): Promise<GridReasons> {
+export async function loadGridReasons(meeting: OF1Meeting, cars: number[], until: number | null, sprint: boolean): Promise<GridReasons> {
   const event = await loadFiaEvent(meeting);
   // Mesmo nome em duas etapas do ano (ex.: duas no Bahrein): fica só o que saiu na semana desta
   const start = Date.parse(meeting.date_start) - 2 * DAY;
-  const end = until ?? start + 9 * DAY;
-  const inWindow = (doc: FiaDoc) => {
+  const meetingEnd = start + 9 * DAY;
+  const between = (doc: FiaDoc, end: number) => {
     const date = Date.parse(doc.date ?? "");
     return !Number.isFinite(date) || (date >= start && date <= end);
   };
+  // Troca de peças: a FIA publica às vezes minutos depois da largada ou corrige no dia seguinte, então
+  // vale a etapa inteira; no grid da Sprint, só até pouco depois dela (o que vem depois é para a corrida)
+  const equipmentEnd = sprint && until ? until + 3 * 3_600_000 : meetingEnd;
+  // Infração de pista: só antes da largada (decisões depois dela valem para a próxima etapa)
+  const incidentEnd = until ?? meetingEnd;
 
   const byCar = new Map<number, GridReason[]>();
-  await Promise.all(
-    cars.map(async (car) => {
-      const docs = event.docs.filter((doc) => doc.car === car && /infringement/i.test(doc.type) && inWindow(doc));
-      // Troca de peças: certo pelo título (sem repetir: "motor" duas vezes vira um só)
-      const equipment = [...new Set(docs.map((doc) => equipmentKind(doc.reason)).filter((kind) => kind !== null))];
-      if (equipment.length) {
-        byCar.set(car, equipment.map((kind) => ({ kind, text: "" })));
-        return;
-      }
-      // Infração de pista: só se a decisão (no PDF) for no grid; poucas por piloto, das mais recentes
-      const recent = docs.sort((a, b) => b.doc - a.doc).slice(0, 4);
-      const decisions = await Promise.all(recent.map(loadDecision));
-      const reasons = recent.filter((_, i) => decisions[i] && isGridDecision(decisions[i]!)).map((doc) => ({ kind: incidentKind(doc.reason), text: doc.reason }));
-      if (reasons.length) byCar.set(car, reasons);
-    }),
-  );
+  // Um piloto por vez: a FIA recusa muitos pedidos de PDF ao mesmo tempo
+  for (const car of cars) {
+    const docs = event.docs.filter((doc) => doc.car === car && /infringement/i.test(doc.type));
+    // Troca de peças: certo pelo título (sem repetir: "motor" duas vezes vira um só)
+    const equipment = [...new Set(docs.filter((doc) => between(doc, equipmentEnd)).map((doc) => equipmentKind(doc.reason)).filter((kind) => kind !== null))];
+    if (equipment.length) {
+      byCar.set(car, equipment.map((kind) => ({ kind, text: "" })));
+      continue;
+    }
+    // Infração de pista: só se a decisão (no PDF) for no grid; poucas por piloto, das mais recentes
+    const recent = docs.filter((doc) => between(doc, incidentEnd)).sort((a, b) => b.doc - a.doc).slice(0, 4);
+    const reasons: GridReason[] = [];
+    for (const doc of recent) {
+      const decision = await loadDecision(doc);
+      if (decision && isGridDecision(decision)) reasons.push({ kind: incidentKind(doc.reason), text: doc.reason });
+    }
+    if (reasons.length) byCar.set(car, reasons);
+  }
   return { page: event.page, byCar };
 }

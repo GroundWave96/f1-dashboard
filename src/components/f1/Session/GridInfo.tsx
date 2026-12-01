@@ -45,7 +45,7 @@ export function GridPenalties({ rows, kind, meeting, until }: GridPenaltiesProps
   const penalized = isQualifyingKind(kind) ? rows.filter((row) => (gridChange(row, kind) ?? 0) < 0) : [];
   // Só busca os documentos quando há alguém punido; o cartão aparece na hora e o motivo entra quando chega
   const cars = penalized.map((row) => row.driver.driver_number);
-  const fia = useAsyncData(penalized.length && meeting ? `fia:${meeting.meeting_key}:${cars.join(",")}:${until}` : null, () => loadGridReasons(meeting!, cars, until));
+  const fia = useAsyncData(penalized.length && meeting ? `fia:${meeting.meeting_key}:${cars.join(",")}:${until}` : null, () => loadGridReasons(meeting!, cars, until, kind === "sprintQualifying"));
   if (!penalized.length) return null;
   const reasonText = (reason: GridReason) => (reason.kind === "other" ? reason.text : t.gridReasons[reason.kind]);
 
