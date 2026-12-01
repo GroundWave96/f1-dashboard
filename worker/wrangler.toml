@@ -18,3 +18,9 @@ migrations_dir = "../migrations"
 
 [observability]
 enabled = true
+
+# O próprio worker, para dividir envios grandes de avisos de largada em várias execuções (server/push.ts).
+# Segredos (wrangler secret put): VAPID_PRIVATE_JWK (chave dos avisos) e PUSH_TOKEN (senha dessa ligação)
+[[services]]
+binding = "SELF"
+service = "f1dash-sync"

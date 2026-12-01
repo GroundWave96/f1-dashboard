@@ -3,6 +3,7 @@
 import React from "react";
 import { Race } from "../../../types/f1";
 import { useLanguage } from "../../../i18n/LanguageContext";
+import StartAlerts from "./StartAlerts";
 
 interface RaceInfoProps {
   race: Race;
@@ -94,11 +95,12 @@ export default function RaceInfo({ race, seasonLabel }: RaceInfoProps) {
         {race.Circuit.circuitName} • {race.Circuit.Location.locality}, {race.Circuit.Location.country}
       </p>
 
+      <div className="mt-[clamp(0.6rem,1.8vh,1.25rem)] flex flex-wrap items-stretch justify-center gap-2 landscape:justify-start">
       <button
         type="button"
         onClick={handleAddToCalendar}
         title={dict.nextRace.addToCalendarTooltip}
-        className="group mt-[clamp(0.6rem,1.8vh,1.25rem)] flex items-center gap-3 rounded-lg border border-zinc-800/60 bg-zinc-950/50 py-1.5 pl-3 pr-4 text-left shadow-lg transition-[color,background-color,border-color,scale] duration-200 ease-fluid hover:border-red-500/50 hover:bg-zinc-800/70 motion-safe:active:scale-[0.96]"
+        className="group flex items-center gap-3 rounded-lg border border-zinc-800/60 bg-zinc-950/50 py-1.5 pl-3 pr-4 text-left shadow-lg transition-[color,background-color,border-color,scale] duration-200 ease-fluid hover:border-red-500/50 hover:bg-zinc-800/70 motion-safe:active:scale-[0.96]"
       >
         <svg className="w-5 h-5 text-red-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 7V3m8 4V3M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2zM12 11v6m-3-3h6" />
@@ -112,6 +114,8 @@ export default function RaceInfo({ race, seasonLabel }: RaceInfoProps) {
           </span>
         </span>
       </button>
+      <StartAlerts />
+      </div>
     </div>
   );
 }

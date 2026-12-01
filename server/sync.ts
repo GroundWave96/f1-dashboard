@@ -55,12 +55,14 @@ interface Candidate {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function runSync(env: CacheEnv) {
+export async function runSync(env: CacheEnv, options: { maxFetches?: number; note?: string } = {}) {
+  // Numa rodada com avisos de largada, sobra menos do limite de requisições externas para buscar dados
+  const limit = Math.max(1, Math.min(MAX_FETCHES, options.maxFetches ?? MAX_FETCHES));
   const startedAt = Date.now();
   const { meta } = await env.DB.prepare("INSERT INTO sync_runs (started_at) VALUES (?)").bind(startedAt).run();
   let fetched = 0;
   let failed = 0;
-  const notes: string[] = [];
+  const notes: string[] = options.note ? [options.note] : [];
 
   // Sessões do ano, para saber quais acabaram de terminar
   const year = new Date(startedAt).getUTCFullYear();
@@ -113,7 +115,7 @@ export async function runSync(env: CacheEnv) {
   const { results: requested } = await env.DB.prepare(
     "SELECT key FROM cache WHERE immutable = 0 AND expires_at < ? AND last_access > ? ORDER BY last_access DESC LIMIT ?",
   )
-    .bind(startedAt, startedAt - 2 * DAY, MAX_FETCHES)
+    .bind(startedAt, startedAt - 2 * DAY, limit)
     .all<{ key: string }>();
   for (const { key } of requested) {
     const req = requestFromKey(key);
@@ -121,7 +123,7 @@ export async function runSync(env: CacheEnv) {
   }
 
   // Folga: sessões mais antigas que ainda faltam no banco, das mais recentes para as mais antigas
-  if (!openF1Blocked && due.length < MAX_FETCHES) {
+  if (!openF1Blocked && due.length < limit) {
     const { results: stored } = await env.DB.prepare("SELECT key FROM cache WHERE key LIKE 'openf1:%session_key=%'").all<{ key: string }>();
     const have = new Set(stored.map((row) => row.key));
     const older = sessions
@@ -134,11 +136,11 @@ export async function runSync(env: CacheEnv) {
         if (!have.has(cacheKey(req))) missing.push({ req, sessionEnd: Date.parse(session.date_end) });
       }
     }
-    due.push(...missing.slice(0, MAX_FETCHES - due.length));
+    due.push(...missing.slice(0, limit - due.length));
     if (missing.length) notes.push(`${missing.length} itens de sessões antigas ainda por guardar`);
   }
 
-  for (const candidate of due.slice(0, MAX_FETCHES)) {
+  for (const candidate of due.slice(0, limit)) {
     try {
       await getOrFetch(env, candidate.req, { force: true, touch: false, sessionEnd: candidate.sessionEnd });
       fetched++;
@@ -150,7 +152,7 @@ export async function runSync(env: CacheEnv) {
     // o endereço de saída da Cloudflare é compartilhado, então folga extra)
     await sleep(candidate.req.source === "openf1" ? 2100 : 400);
   }
-  if (due.length > MAX_FETCHES) notes.push(`${due.length - MAX_FETCHES} ficaram para a próxima execução`);
+  if (due.length > limit) notes.push(`${due.length - limit} ficaram para a próxima execução`);
 
   await env.DB.batch([
     env.DB.prepare("UPDATE sync_runs SET finished_at = ?, fetched = ?, failed = ?, note = ? WHERE id = ?").bind(
