@@ -259,8 +259,6 @@ async function policyFor(env: CacheEnv, req: CacheRequest, body: string, now: nu
   return { ttl: (req.query.includes("latest") ? 3 : 10) * MINUTE, immutable: false };
 }
 
-const inFlight = new Map<string, Promise<CachedResponse>>();
-
 // Visitante pedindo um dado que venceu há menos disso: recebe na hora e o banco atualiza em segundo plano
 // (sem isso, quem abre uma aba depois de alguns minutos sem visitas espera a Jolpica, ~10 s)
 const STALE_WHILE_REVALIDATE = DAY;
@@ -292,12 +290,12 @@ export async function getOrFetch(env: CacheEnv, req: CacheRequest, options: Fetc
     return { body: row.body, state: "hit", expiresAt: row.expires_at, immutable: row.immutable === 1 };
   }
 
-  // Vários visitantes pedindo a mesma coisa ao mesmo tempo geram uma única busca na fonte
-  let pending = inFlight.get(key);
-  if (!pending) {
-    pending = refresh(env, req, row, { ...options, touch }).finally(() => inFlight.delete(key));
-    inFlight.set(key, pending);
-  }
+  // Cada pedido faz a própria busca. Compartilhar a busca entre pedidos diferentes não funciona na
+  // Cloudflare: se o visitante que começou a busca desiste (troca de sessão), ela é cancelada junto e
+  // quem estava esperando por ela recebe erro 500.
+  const pending = refresh(env, req, row, { ...options, touch });
+  // A busca termina e é guardada no banco mesmo que o visitante desista no meio
+  defer?.(pending.catch(() => null));
 
   if (row && !force && defer && now - row.expires_at < STALE_WHILE_REVALIDATE) {
     defer(pending.catch(() => null));
