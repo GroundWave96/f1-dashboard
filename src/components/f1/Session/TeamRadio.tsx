@@ -111,7 +111,7 @@ export default function TeamRadio({ radios, rows, laps, kind, sessionStart, sess
         {visible.map((clip) => {
           const row = byNumber.get(clip.driver_number)!;
           const active = player.url === clip.recording_url;
-          const label = `${row.driver.full_name ?? row.driver.last_name}, ${moment(clip)}`;
+          const label = `${row.driver.first_name} ${row.driver.last_name}, ${moment(clip)}`;
           return (
             <li key={clip.recording_url} className={`relative overflow-hidden rounded-2xl border transition-colors duration-150 ${active ? "border-white/20 bg-white/[0.07]" : "border-white/5 bg-white/2"}`}>
               <button

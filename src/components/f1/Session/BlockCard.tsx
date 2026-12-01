@@ -76,37 +76,40 @@ export default function BlockCard({ id, title, summary, info, actions, className
     <div className={`@container glass rounded-3xl flex flex-col min-w-0 ${className}`} style={style}>
       {/* Cabeçalho inteiro clicável: o botão do título se estende por cima dele (after:); ⓘ e filtros ficam acima */}
       <div className="relative flex flex-col p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <span className="flex min-w-0 items-center gap-2.5">
-            <h3 className="text-red-500 font-bold uppercase tracking-widest text-[10px] sm:text-[11px]">
-              <button
-                type="button"
-                onClick={toggle}
-                aria-expanded={open}
-                aria-controls={bodyId}
-                className="tap rounded-3xl text-left uppercase after:absolute after:inset-0 after:rounded-3xl after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-red-500"
-              >
-                {title}
-              </button>
-            </h3>
-            {open && (
-              /* Mesmo ícone e acabamento do botão "Sobre" do cabeçalho; a área de toque passa do círculo (after:) */
-              <button
-                type="button"
-                onClick={() => setShowInfo((value) => !value)}
-                aria-expanded={showInfo}
-                aria-controls={infoId}
-                aria-label={`${dict.session.info} ${title}`}
-                className={`tap relative z-10 -my-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 after:absolute after:-inset-1.5 after:content-[''] ${showInfo ? "border-white/25 bg-white/15 text-white" : "border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white"}`}
-              >
-                <svg className="h-[1.125rem] w-[1.125rem]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              </button>
-            )}
-          </span>
-          <span className="flex items-center gap-2">
+        {/* Seta sempre no canto direito; no celular, os filtros descem para a linha de baixo */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <span className="flex min-w-0 items-center gap-2.5">
+              <h3 className="text-red-500 font-bold uppercase tracking-widest text-[10px] sm:text-[11px]">
+                <button
+                  type="button"
+                  onClick={toggle}
+                  aria-expanded={open}
+                  aria-controls={bodyId}
+                  className="tap rounded-3xl text-left uppercase after:absolute after:inset-0 after:rounded-3xl after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-red-500"
+                >
+                  {title}
+                </button>
+              </h3>
+              {open && (
+                /* Mesmo ícone e acabamento do botão "Sobre" do cabeçalho; a área de toque passa do círculo (after:) */
+                <button
+                  type="button"
+                  onClick={() => setShowInfo((value) => !value)}
+                  aria-expanded={showInfo}
+                  aria-controls={infoId}
+                  aria-label={`${dict.session.info} ${title}`}
+                  className={`tap relative z-10 -my-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 after:absolute after:-inset-1.5 after:content-[''] ${showInfo ? "border-white/25 bg-white/15 text-white" : "border-white/10 bg-white/5 text-zinc-300 hover:bg-white/10 hover:text-white"}`}
+                >
+                  <svg className="h-[1.125rem] w-[1.125rem]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </button>
+              )}
+            </span>
             {open && actions && <span className="relative z-10">{actions}</span>}
+          </div>
+          <span className="flex items-center">
             <svg
               className={`h-5 w-5 shrink-0 text-zinc-400 transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
               fill="none"

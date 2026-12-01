@@ -4,10 +4,12 @@
  *   /api/jolpica/current/driverStandings.json?limit=100  → Jolpica (história, campeonato, calendário)
  *   /api/openf1/laps?session_key=11407                   → OpenF1 (voltas, setores, telemetria...)
  *   /api/status                                          → situação do banco e da sincronização
+ *   /api/agenda.ics?tipo=principais&lang=en              → agenda da temporada para assinar (server/agenda.ts)
  *
  * Responde a partir do banco D1 (server/cache.ts) e guarda uma cópia curta na borda da Cloudflare,
  * perto do visitante, para as próximas visitas nem precisarem consultar o banco.
  */
+import { buildAgenda } from "../../server/agenda";
 import { BadRequestError, type CacheEnv, DAY, getOrFetch, parseRequest, UpstreamError } from "../../server/cache";
 
 const json = (data: unknown, status = 200, cacheControl = "no-store") =>
@@ -24,11 +26,32 @@ async function status(env: CacheEnv) {
   return json({ cache: totals.results[0], lastSyncRuns: runs.results });
 }
 
+// Agenda para assinar (Google Agenda, iPhone, Outlook): os aplicativos consultam sozinhos de tempos em tempos
+async function agenda(env: CacheEnv, url: URL, waitUntil: (promise: Promise<unknown>) => void) {
+  const edgeKey = new Request(`${url.origin}/api/agenda.ics?lang=${url.searchParams.get("lang") === "en" ? "en" : "pt"}&tipo=${url.searchParams.get("tipo") === "principais" ? "principais" : "tudo"}`);
+  const fromEdge = await caches.default.match(edgeKey);
+  if (fromEdge) return fromEdge;
+  try {
+    const response = new Response(await buildAgenda(env, url), {
+      headers: {
+        "content-type": "text/calendar; charset=utf-8",
+        "content-disposition": 'inline; filename="f1dash.ics"',
+        "cache-control": "public, max-age=3600",
+      },
+    });
+    waitUntil(caches.default.put(edgeKey, response.clone()));
+    return response;
+  } catch {
+    return new Response("Agenda indisponível no momento", { status: 503, headers: { "retry-after": "600", "cache-control": "no-store" } });
+  }
+}
+
 export const onRequestGet: PagesFunction<CacheEnv> = async ({ request, env, params, waitUntil }) => {
   const segments = (params.path as string[] | undefined) ?? [];
   if (segments[0] === "status") return status(env);
 
   const url = new URL(request.url);
+  if (segments.length === 1 && segments[0] === "agenda.ics") return agenda(env, url, waitUntil);
   const [source = "", ...rest] = segments;
   let req;
   try {

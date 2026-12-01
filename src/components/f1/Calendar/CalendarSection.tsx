@@ -12,6 +12,7 @@ import SectionHeader from "../../ui/SectionHeader";
 import { ErrorIcon, TrophyIcon } from "../../ui/icons";
 import RaceDetailsModal from "./RaceDetailsModal";
 import TrackOutline from "./TrackOutline";
+import AgendaSubscribe from "./AgendaSubscribe";
 
 
 async function loadWinners() {
@@ -67,7 +68,7 @@ export default function CalendarSection() {
 
   return (
     <div className="shell h-full flex flex-col gap-4 sm:gap-6 py-4 sm:py-6">
-      <SectionHeader eyebrow={dict.calendar.title} title={season} />
+      <SectionHeader eyebrow={dict.calendar.title} title={season} actions={<AgendaSubscribe />} />
 
       {/* Celular: lista (a página rola). A partir de 640px: grade de cards que preenche a altura da tela. */}
       <ol className="cal-grid fill:flex-1 fill:min-h-0 fill:overflow-y-auto fill:overscroll-contain custom-scrollbar">
