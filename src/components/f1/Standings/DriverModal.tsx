@@ -11,6 +11,7 @@ import { useAsyncData, useDialog } from "../../../lib/hooks";
 import { useLanguage } from "../../../i18n/LanguageContext";
 import Spinner from "../../ui/Spinner";
 import StatTiles from "../../ui/StatTiles";
+import ShareButton from "../../ui/ShareButton";
 
 interface DriverModalProps {
     driver: Driver;
@@ -81,6 +82,9 @@ export default function DriverModal({ driver, constructorName, onClose }: Driver
                     </div>
                 )}
 
+                <div className="absolute top-4 right-14 z-10">
+                    <ShareButton variant="icon" path={`/campeonato?piloto=${encodeURIComponent(driver.driverId)}`} title={`${driver.givenName} ${driver.familyName} · F1 Dashboard`} />
+                </div>
                 <button
                     type="button"
                     autoFocus

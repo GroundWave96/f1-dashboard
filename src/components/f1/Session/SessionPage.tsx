@@ -19,6 +19,7 @@ import {
 import SectionHeader from "../../ui/SectionHeader";
 import Select from "../../ui/Select";
 import Spinner from "../../ui/Spinner";
+import ShareButton from "../../ui/ShareButton";
 import SessionPodium from "./SessionPodium";
 import TimingTable from "./TimingTable";
 import TopSpeed from "./TopSpeed";
@@ -127,19 +128,27 @@ export default function SessionPage() {
         eyebrow={meeting ? `${meeting.meeting_name} · ${selected.year}` : t.title}
         title={sessionLabel(selected)}
         actions={
-          startedMeetings.length > 1 && (
-            <Select
-              ariaLabel={t.pickMeeting}
-              align="right"
-              value={String(selected.meeting_key)}
-              options={startedMeetings.map((m) => ({ value: String(m.meeting_key), label: m.meeting_name }))}
-              onChange={(value) => {
-                const ready = sessions.filter((s) => s.meeting_key === Number(value) && sessionDataReady(s, now));
-                const target = ready.at(-1) ?? sessions.find((s) => s.meeting_key === Number(value));
-                if (target) select(target.session_key);
-              }}
-            />
-          )
+          <div className="flex items-center gap-2">
+            {startedMeetings.length > 1 && (
+              <Select
+                ariaLabel={t.pickMeeting}
+                align="right"
+                value={String(selected.meeting_key)}
+                options={startedMeetings.map((m) => ({ value: String(m.meeting_key), label: m.meeting_name }))}
+                onChange={(value) => {
+                  const ready = sessions.filter((s) => s.meeting_key === Number(value) && sessionDataReady(s, now));
+                  const target = ready.at(-1) ?? sessions.find((s) => s.meeting_key === Number(value));
+                  if (target) select(target.session_key);
+                }}
+              />
+            )}
+            {selectedReady && (
+              <ShareButton
+                path={`/sessao?s=${selected.session_key}`}
+                title={`${sessionLabel(selected)} · ${meeting?.meeting_name ?? ""} ${selected.year}`.trim()}
+              />
+            )}
+          </div>
         }
       />
 

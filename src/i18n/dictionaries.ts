@@ -211,6 +211,11 @@ export const dictionaries = {
     common: {
       close: "Fechar"
     },
+    share: {
+      button: "Compartilhar",
+      copied: "Link copiado",
+      copyPrompt: "Copie o link:",
+    },
     home: {
       latestSession: "Última sessão",
       seeSession: "Ver sessão"
@@ -795,6 +800,11 @@ export const dictionaries = {
     },
     common: {
       close: "Close"
+    },
+    share: {
+      button: "Share",
+      copied: "Link copied",
+      copyPrompt: "Copy the link:",
     },
     home: {
       latestSession: "Latest session",

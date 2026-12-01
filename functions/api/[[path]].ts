@@ -11,6 +11,7 @@
  */
 import { buildAgenda } from "../../server/agenda";
 import { BadRequestError, type CacheEnv, DAY, getOrFetch, parseRequest, UpstreamError } from "../../server/cache";
+import { shareImage } from "../../server/og/share";
 
 const json = (data: unknown, status = 200, cacheControl = "no-store") =>
   new Response(JSON.stringify(data), {
@@ -46,12 +47,28 @@ async function agenda(env: CacheEnv, url: URL, waitUntil: (promise: Promise<unkn
   }
 }
 
+// Imagem de prévia de link (server/og): desenhada uma vez, guardada no banco e na borda da Cloudflare
+async function ogImage(env: CacheEnv, url: URL, kind: string, file: string, waitUntil: (promise: Promise<unknown>) => void) {
+  const id = file.replace(/\.png$/, "");
+  const edgeKey = new Request(`${url.origin}/api/og/${kind}/${id}.png?v=${url.searchParams.get("v") ?? ""}`);
+  const fromEdge = await caches.default.match(edgeKey);
+  if (fromEdge) return fromEdge;
+  const image = await shareImage(env, kind, id).catch(() => null);
+  if (!image) return Response.redirect(`${url.origin}/opengraph-image.png`, 302);
+  const response = new Response(image.png, {
+    headers: { "content-type": "image/png", "cache-control": `public, max-age=${image.settled ? 30 * 86_400 : 3600}` },
+  });
+  waitUntil(caches.default.put(edgeKey, response.clone()));
+  return response;
+}
+
 export const onRequestGet: PagesFunction<CacheEnv> = async ({ request, env, params, waitUntil }) => {
   const segments = (params.path as string[] | undefined) ?? [];
   if (segments[0] === "status") return status(env);
 
   const url = new URL(request.url);
   if (segments.length === 1 && segments[0] === "agenda.ics") return agenda(env, url, waitUntil);
+  if (segments.length === 3 && segments[0] === "og") return ogImage(env, url, segments[1], segments[2], waitUntil);
   const [source = "", ...rest] = segments;
   let req;
   try {

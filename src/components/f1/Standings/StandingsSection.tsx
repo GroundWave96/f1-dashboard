@@ -36,6 +36,23 @@ export default function StandingsSection() {
     const { dict } = useLanguage();
     const { data, loading, error, reload } = useAsyncData("standings:current", loadStandings);
 
+    // Link de um piloto (/campeonato?piloto=ID): a ficha dele abre assim que a classificação chega
+    const [linkedId, setLinkedId] = useState<string | null>(() =>
+        typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("piloto"),
+    );
+    const linked = linkedId && data ? data.drivers.find((s: { Driver: Driver }) => s.Driver.driverId === linkedId) : undefined;
+    const shownDriver = selectedDriver ?? (linked ? { driver: linked.Driver as Driver, constructorName: linked.Constructors?.[0]?.name ?? "" } : null);
+
+    // O endereço acompanha a ficha aberta: copiar o link da barra também leva direto ao piloto
+    const pickDriver = (value: { driver: Driver; constructorName: string } | null) => {
+        setSelectedDriver(value);
+        setLinkedId(null);
+        const url = new URL(window.location.href);
+        if (value) url.searchParams.set("piloto", value.driver.driverId);
+        else url.searchParams.delete("piloto");
+        window.history.replaceState(window.history.state, "", url);
+    };
+
     if (loading) {
         return (
             <div className="flex flex-col items-center justify-center text-gray-400 gap-4 h-full">
@@ -86,7 +103,7 @@ export default function StandingsSection() {
                 {view === "drivers" && (
                     <DriverStandingsList
                         standings={data.drivers}
-                        onSelect={(driver, constructorName) => setSelectedDriver({ driver, constructorName })}
+                        onSelect={(driver, constructorName) => pickDriver({ driver, constructorName })}
                     />
                 )}
                 {view === "constructors" && (
@@ -95,11 +112,11 @@ export default function StandingsSection() {
                 {view === "evolution" && <PointsChart />}
             </div>
 
-            {selectedDriver && (
+            {shownDriver && (
                 <DriverModal
-                    driver={selectedDriver.driver}
-                    constructorName={selectedDriver.constructorName}
-                    onClose={() => setSelectedDriver(null)}
+                    driver={shownDriver.driver}
+                    constructorName={shownDriver.constructorName}
+                    onClose={() => pickDriver(null)}
                 />
             )}
             {selectedConstructor && (
