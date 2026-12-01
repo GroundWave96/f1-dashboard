@@ -16,9 +16,10 @@ export function useNow(intervalMs = 1000) {
 
 /**
  * Carrega dados assíncronos identificados por `key`. Quando a chave muda, refaz a busca;
- * `null` não busca nada. Ignora respostas que chegam depois de a chave ter mudado.
+ * `null` não busca nada. Ignora respostas que chegam depois de a chave ter mudado e avisa `load`
+ * (pelo `signal`) para cancelar o que ainda estiver em andamento.
  */
-export function useAsyncData<T>(key: string | null, load: () => Promise<T>) {
+export function useAsyncData<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>) {
   const [state, setState] = useState<{ key: string | null; data?: T; error?: unknown }>({ key: null });
   // silent: nova tentativa em segundo plano, mantendo o resultado anterior na tela até a resposta chegar
   const [attempt, setAttempt] = useState({ n: 0, silent: false });
@@ -33,7 +34,8 @@ export function useAsyncData<T>(key: string | null, load: () => Promise<T>) {
   useEffect(() => {
     if (requestKey === null) return;
     let cancelled = false;
-    loadRef.current().then(
+    const controller = new AbortController();
+    loadRef.current(controller.signal).then(
       (data) => !cancelled && setState({ key: requestKey, data }),
       (error) => {
         if (cancelled) return;
@@ -43,6 +45,7 @@ export function useAsyncData<T>(key: string | null, load: () => Promise<T>) {
     );
     return () => {
       cancelled = true;
+      controller.abort();
     };
     // `key` só é usado na mensagem de erro; `requestKey` já muda junto com ele
     // eslint-disable-next-line react-hooks/exhaustive-deps

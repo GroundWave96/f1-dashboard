@@ -52,13 +52,15 @@ export default function SessionPage() {
   const live = sessions.find((s) => sessionIsLive(s, now));
   const selectedReady = selected ? sessionDataReady(selected, now) : false;
 
-  const data = useAsyncData(selected && selectedReady ? `of1:session:${selected.session_key}` : null, () =>
-    loadSessionData(selected!.session_key, gridSessionFor(selected!, sessions)),
+  const data = useAsyncData(selected && selectedReady ? `of1:session:${selected.session_key}` : null, (signal) =>
+    loadSessionData(selected!.session_key, gridSessionFor(selected!, sessions), signal),
   );
 
   // Paradas, direção de prova, clima e posições: depois da tabela, para não atrasar a página
   const selectedRace = selected ? isRaceKind(sessionKind(selected)) : false;
-  const extras = useAsyncData(selected && data.data ? `of1:extras:${selected.session_key}` : null, () => loadSessionExtras(selected!.session_key, selectedRace));
+  const extras = useAsyncData(selected && data.data ? `of1:extras:${selected.session_key}` : null, (signal) =>
+    loadSessionExtras(selected!.session_key, selectedRace, signal),
+  );
 
   // O OpenF1 gratuito bloqueia tudo durante uma sessão ao vivo, inclusive quando ela atrasa e passa do horário previsto
   const isLiveLock = (error: unknown) => error instanceof OpenF1Unavailable && error.liveLock;

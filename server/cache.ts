@@ -178,6 +178,9 @@ async function fetchUpstream(req: CacheRequest): Promise<string> {
       status = res.status;
       // 429 = limite de requisições; 5xx = instabilidade. Outros erros não adianta repetir.
       if (status !== 429 && status < 500) break;
+      // OpenF1 gratuito: o limite é por minuto (30), então insistir em segundos só gera mais recusas;
+      // quem tenta de novo, com mais intervalo, é o navegador
+      if (status === 429 && req.source === "openf1") break;
       retryAfter = Number(res.headers.get("retry-after")) * 1000 || 0;
     } catch {
       status = 504;

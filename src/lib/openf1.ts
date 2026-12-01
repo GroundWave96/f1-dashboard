@@ -149,35 +149,39 @@ export class OpenF1Unavailable extends Error {
 
 // Excesso de consultas (429) ou instabilidade: o OpenF1 gratuito aceita 3 por segundo e 30 por minuto.
 // Quem troca de sessão rápido pode passar disso; o site espera um pouco e tenta de novo antes de mostrar erro.
+// `signal`: a pessoa saiu da sessão; para de tentar, para não disputar o limite com a sessão que ela abriu.
 const RETRY_WAITS = [2500, 6000, 12000];
-const inFlight = new Map<string, Promise<unknown>>();
 
-function openF1<T>(endpoint: string, query: string): Promise<T> {
+const pause = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(signal.reason);
+      },
+      { once: true },
+    );
+  });
+
+async function openF1<T>(endpoint: string, query: string, signal?: AbortSignal): Promise<T> {
   const path = `${endpoint}?${query}`;
-  // O mesmo pedido já a caminho (ex.: voltou para uma sessão que ainda carregava): aproveita
-  let pending = inFlight.get(path) as Promise<T> | undefined;
-  if (!pending) {
-    pending = openF1WithRetry<T>(path).finally(() => inFlight.delete(path));
-    inFlight.set(path, pending);
-  }
-  return pending;
-}
-
-async function openF1WithRetry<T>(path: string): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await openF1Once<T>(path);
+      return await openF1Once<T>(path, signal);
     } catch (error) {
       const retryable = error instanceof OpenF1Unavailable && (error.status === 429 || error.status >= 500);
-      if (!retryable || attempt >= RETRY_WAITS.length) throw error;
-      await new Promise((resolve) => setTimeout(resolve, RETRY_WAITS[attempt] + Math.random() * 1000));
+      if (!retryable || attempt >= RETRY_WAITS.length || signal?.aborted) throw error;
+      await pause(RETRY_WAITS[attempt] + Math.random() * 1000, signal);
     }
   }
 }
 
-async function openF1Once<T>(path: string): Promise<T> {
+async function openF1Once<T>(path: string, signal?: AbortSignal): Promise<T> {
   try {
-    const res = await fetch(`${SITE_API}${path}`);
+    const res = await fetch(`${SITE_API}${path}`, { signal });
     const isJson = res.headers.get("content-type")?.includes("json");
     if (res.ok && isJson) return (await res.json()) as T;
     // A API do site respondeu, mas a fonte está indisponível (ex.: sessão ao vivo no plano gratuito):
@@ -187,10 +191,10 @@ async function openF1Once<T>(path: string): Promise<T> {
       throw new OpenF1Unavailable(body?.status ?? res.status, path);
     }
   } catch (error) {
-    if (error instanceof OpenF1Unavailable) throw error;
+    if (error instanceof OpenF1Unavailable || signal?.aborted) throw error;
     // API do site inexistente (ex.: next dev): segue direto para o OpenF1
   }
-  const res = await fetch(`${OPENF1}${path}`);
+  const res = await fetch(`${OPENF1}${path}`, { signal });
   if (res.status === 404) return [] as T;
   if (!res.ok) throw new OpenF1Unavailable(res.status, path);
   return (await res.json()) as T;
@@ -288,15 +292,15 @@ const min = (values: (number | null)[]) => {
 
 export const teamColor = (driver: OF1Driver) => (driver.team_colour ? `#${driver.team_colour.replace(/^#/, "")}` : "#71717a");
 
-export async function loadSessionData(sessionKey: number, gridSessionKey: number | null = null): Promise<SessionData> {
+export async function loadSessionData(sessionKey: number, gridSessionKey: number | null = null, signal?: AbortSignal): Promise<SessionData> {
   const query = `session_key=${sessionKey}`;
   const [drivers, laps, stints, results, grid] = await Promise.all([
-    openF1<OF1Driver[]>("drivers", query),
-    openF1<OF1Lap[]>("laps", query),
-    openF1<OF1Stint[]>("stints", query),
-    openF1<OF1Result[]>("session_result", query),
+    openF1<OF1Driver[]>("drivers", query, signal),
+    openF1<OF1Lap[]>("laps", query, signal),
+    openF1<OF1Stint[]>("stints", query, signal),
+    openF1<OF1Result[]>("session_result", query, signal),
     // O grid só sai perto da corrida; se falhar, a página aparece sem ele
-    gridSessionKey ? openF1<OF1Grid[]>("starting_grid", `session_key=${gridSessionKey}`).catch(() => [] as OF1Grid[]) : Promise.resolve([] as OF1Grid[]),
+    gridSessionKey ? openF1<OF1Grid[]>("starting_grid", `session_key=${gridSessionKey}`, signal).catch(() => [] as OF1Grid[]) : Promise.resolve([] as OF1Grid[]),
   ]);
 
   const resultBy = new Map(results.map((r) => [r.driver_number, r]));
@@ -379,13 +383,13 @@ export interface SessionExtras {
  * Dados complementares da sessão (paradas, mensagens da direção de prova, clima e, na corrida,
  * as mudanças de posição). Carregados depois da tabela, para não atrasar a página.
  */
-export async function loadSessionExtras(sessionKey: number, race: boolean): Promise<SessionExtras> {
+export async function loadSessionExtras(sessionKey: number, race: boolean, signal?: AbortSignal): Promise<SessionExtras> {
   const query = `session_key=${sessionKey}`;
   const [pits, raceControl, positions, weather] = await Promise.all([
-    openF1<OF1Pit[]>("pit", query),
-    openF1<OF1RaceControl[]>("race_control", query),
-    race ? openF1<OF1Position[]>("position", query) : Promise.resolve([] as OF1Position[]),
-    openF1<OF1Weather[]>("weather", query),
+    openF1<OF1Pit[]>("pit", query, signal),
+    openF1<OF1RaceControl[]>("race_control", query, signal),
+    race ? openF1<OF1Position[]>("position", query, signal) : Promise.resolve([] as OF1Position[]),
+    openF1<OF1Weather[]>("weather", query, signal),
   ]);
   return { pits, raceControl, positions, weather };
 }
