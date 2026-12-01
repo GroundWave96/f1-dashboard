@@ -76,7 +76,7 @@ export default function LapCompare({ rows, sessionKey }: { rows: DriverSummary[]
 
   if (!a || !b) {
     return (
-      <BlockCard title={t.title} info={t.info}>
+      <BlockCard id="compare" title={t.title} info={t.info}>
         <p className="text-sm text-muted">{t.noLaps}</p>
       </BlockCard>
     );
@@ -106,7 +106,7 @@ export default function LapCompare({ rows, sessionKey }: { rows: DriverSummary[]
   };
 
   return (
-    <BlockCard title={t.title} summary={summary} info={t.info}>
+    <BlockCard id="compare" title={t.title} summary={summary} info={t.info}>
       <div ref={ref} className="flex flex-col gap-4">
         {/* Seletores e setores */}
         <div className="grid gap-3 @2xl:grid-cols-[auto_minmax(0,1fr)] @2xl:items-end">

@@ -144,6 +144,7 @@ export default function RaceTimeline({ rows, raceControl, weather, kind, classNa
 
   return (
     <BlockCard
+      id="timeline"
       className={className}
       title={t.title}
       summary={summary}

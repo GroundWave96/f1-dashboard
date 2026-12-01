@@ -76,7 +76,7 @@ export default function StrategyBoard({ data, pits, kind, className }: { data: S
   const pct = (lap: number) => ((lap - 1) / totalLaps) * 100;
 
   return (
-    <BlockCard className={className} title={race ? t.title : t.titlePractice} summary={summary} info={race ? t.info : t.infoPractice}>
+    <BlockCard id="strategy" className={className} title={race ? t.title : t.titlePractice} summary={summary} info={race ? t.info : t.infoPractice}>
       {/* Legenda */}
       <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-zinc-300">
         {compounds.map((compound) => (

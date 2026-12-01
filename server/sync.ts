@@ -30,10 +30,10 @@ const SEEDS: CacheRequest[] = [
 ];
 
 // O que guardar de cada sessão encerrada (o grid de largada fica junto da qualificação)
-const SESSION_ENDPOINTS = ["drivers", "session_result", "laps", "stints", "pit", "weather", "race_control"];
+const SESSION_ENDPOINTS = ["drivers", "session_result", "laps", "stints", "pit", "weather", "race_control", "team_radio"];
 const QUALIFYING_ENDPOINTS = [...SESSION_ENDPOINTS, "starting_grid"];
-// Corrida e Sprint: também as mudanças de posição (gráfico de posições volta a volta)
-const RACE_ENDPOINTS = [...SESSION_ENDPOINTS, "position"];
+// Corrida e Sprint: também as mudanças de posição (gráfico de posições volta a volta) e as ultrapassagens
+const RACE_ENDPOINTS = [...SESSION_ENDPOINTS, "position", "overtakes"];
 const isQualifying = (name: string) => /^(qualifying|sprint qualifying|sprint shootout)$/i.test(name);
 const isRace = (name: string) => /^(race|sprint)$/i.test(name);
 // Testes de pré-temporada ficam de fora: voltas demais para caber no banco (seriam buscadas toda vez)

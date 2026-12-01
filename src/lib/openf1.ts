@@ -372,11 +372,27 @@ export async function loadSessionData(sessionKey: number, gridSessionKey: number
   };
 }
 
+export interface OF1Overtake {
+  overtaking_driver_number: number;
+  overtaken_driver_number: number;
+  date: string;
+  position: number;
+}
+
+export interface OF1TeamRadio {
+  driver_number: number;
+  date: string;
+  recording_url: string;
+}
+
 export interface SessionExtras {
   pits: OF1Pit[];
   raceControl: OF1RaceControl[];
   positions: OF1Position[];
   weather: OF1Weather[];
+  // Complementos: se falharem, a sessão abre do mesmo jeito, só sem esses blocos
+  overtakes: OF1Overtake[];
+  radios: OF1TeamRadio[];
 }
 
 /**
@@ -385,13 +401,16 @@ export interface SessionExtras {
  */
 export async function loadSessionExtras(sessionKey: number, race: boolean, signal?: AbortSignal): Promise<SessionExtras> {
   const query = `session_key=${sessionKey}`;
-  const [pits, raceControl, positions, weather] = await Promise.all([
+  const optional = <T,>(request: Promise<T[]>) => request.catch((error) => (signal?.aborted ? Promise.reject(error) : ([] as T[])));
+  const [pits, raceControl, positions, weather, overtakes, radios] = await Promise.all([
     openF1<OF1Pit[]>("pit", query, signal),
     openF1<OF1RaceControl[]>("race_control", query, signal),
     race ? openF1<OF1Position[]>("position", query, signal) : Promise.resolve([] as OF1Position[]),
     openF1<OF1Weather[]>("weather", query, signal),
+    race ? optional(openF1<OF1Overtake[]>("overtakes", query, signal)) : Promise.resolve([] as OF1Overtake[]),
+    optional(openF1<OF1TeamRadio[]>("team_radio", query, signal)),
   ]);
-  return { pits, raceControl, positions, weather };
+  return { pits, raceControl, positions, weather, overtakes, radios };
 }
 
 // Horário em UTC sem fuso e sem frações ("2026-11-07T20:17:25"), no formato dos filtros do OpenF1

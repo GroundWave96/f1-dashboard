@@ -1,10 +1,11 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { readableText } from "../../../lib/color";
 import { useLanguage } from "../../../i18n/LanguageContext";
 import { fill } from "../../../i18n/format";
 import { useElementSize } from "../../../lib/hooks";
-import { type DriverSummary, gridChange, type OF1Lap, type OF1Pit, type OF1Position, type OF1RaceControl, type SessionKind } from "../../../lib/openf1";
+import { type DriverSummary, gridChange, type OF1Lap, type OF1Overtake, type OF1Pit, type OF1Position, type OF1RaceControl, type SessionKind } from "../../../lib/openf1";
 import { neutralizedLaps, parseRaceControl } from "../../../lib/raceControl";
 import BlockCard from "./BlockCard";
 import { usePlace } from "./GridInfo";
@@ -19,6 +20,7 @@ interface Props {
   positions: OF1Position[];
   pits: OF1Pit[];
   raceControl: OF1RaceControl[];
+  overtakes: OF1Overtake[];
   kind: SessionKind | null;
 }
 
@@ -27,7 +29,7 @@ interface Props {
  * vencedor, quem mais subiu e quem mais caiu ficam coloridos; os outros, em cinza clarinho, para o
  * gráfico não virar um emaranhado. Tocar nas siglas destaca outros pilotos.
  */
-export default function PositionChart({ rows, laps, positions, pits, raceControl, kind, className }: Props & { className?: string }) {
+export default function PositionChart({ rows, laps, positions, pits, raceControl, overtakes, kind, className }: Props & { className?: string }) {
   const { dict } = useLanguage();
   const t = dict.session.positions;
   const place = usePlace();
@@ -39,6 +41,7 @@ export default function PositionChart({ rows, laps, positions, pits, raceControl
 
   const { series, totalLaps } = useMemo(() => buildSeries(rows, laps, positions), [rows, laps, positions]);
   const periods = useMemo(() => neutralizedLaps(parseRaceControl(raceControl).events, totalLaps), [raceControl, totalLaps]);
+  const passes = useMemo(() => countOvertakes(overtakes, pits, laps), [overtakes, pits, laps]);
 
   // Destaques iniciais: vencedor, quem mais ganhou e quem mais perdeu posições
   const defaults = useMemo(() => {
@@ -68,6 +71,9 @@ export default function PositionChart({ rows, laps, positions, pits, raceControl
       : winner?.grid
         ? fill(t.winnerFrom, { driver: winner.driver.last_name, from: place(winner.grid) })
         : "";
+  const topPasser = passes.ranking[0];
+  const passerRow = topPasser && byNumber.get(topPasser.number);
+  const passSummary = passerRow && topPasser.made >= 2 ? fill(t.mostPasses, { driver: passerRow.driver.last_name, n: topPasser.made }) : "";
 
   const toggle = (number: number) => {
     const current = chosen ?? defaults;
@@ -144,7 +150,18 @@ export default function PositionChart({ rows, laps, positions, pits, raceControl
   const tooltipOnLeft = hoverLap !== null && x(hoverLap) > width * 0.55;
 
   return (
-    <BlockCard className={className} title={t.title} summary={summary} info={t.info}>
+    <BlockCard
+      id="positions"
+      className={className}
+      title={passes.total ? t.titleOvertakes : t.title}
+      summary={
+        <>
+          {summary}
+          {passSummary && <span className="font-normal text-zinc-300"> {passSummary}</span>}
+        </>
+      }
+      info={passes.total ? `${t.info} ${t.overtakesInfo}` : t.info}
+    >
       {/* Siglas para destacar pilotos (na ordem de chegada) */}
       <div role="group" aria-label={t.highlight} className="flex flex-wrap gap-1.5">
         {ordered.map((row) => {
@@ -281,6 +298,8 @@ export default function PositionChart({ rows, laps, positions, pits, raceControl
       </div>
 
       <p className="hidden text-[11px] text-muted [@media(orientation:portrait)_and_(max-width:500px)]:block">{t.rotate}</p>
+
+      {passes.total > 0 && <OvertakeBoard ranking={passes.ranking} total={passes.total} byNumber={byNumber} />}
     </BlockCard>
   );
 }
@@ -338,4 +357,112 @@ function buildSeries(rows: DriverSummary[], laps: OF1Lap[], positions: OF1Positi
     series.set(number, values);
   }
   return { series, totalLaps };
+}
+
+/** Ranking de ultrapassagens: quantas cada piloto fez (barra) e quantas sofreu. */
+function OvertakeBoard({ ranking, total, byNumber }: { ranking: PassCount[]; total: number; byNumber: Map<number, DriverSummary> }) {
+  const { dict } = useLanguage();
+  const t = dict.session.positions;
+  const [all, setAll] = useState(false);
+  const rows = ranking.filter((r) => byNumber.has(r.number) && (r.made || r.lost));
+  const visible = all ? rows : rows.slice(0, 5);
+  const max = Math.max(1, ...rows.map((r) => r.made));
+  const columns = "grid grid-cols-[1.25rem_2.75rem_minmax(0,1fr)_2.5rem_2.5rem] items-center gap-x-2";
+
+  return (
+    <div className="flex flex-col gap-2 border-t border-white/10 pt-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-300">{t.overtakes}</span>
+        <span className="text-xs text-muted">{fill(t.overtakesTotal, { n: total })}</span>
+      </div>
+      <div className={`${columns} text-[10px] font-bold uppercase tracking-wider text-muted`} aria-hidden="true">
+        <span />
+        <span />
+        <span />
+        <span className="text-right">{t.made}</span>
+        <span className="text-right">{t.lost}</span>
+      </div>
+      <ol className="flex flex-col gap-1.5">
+        {visible.map((r, index) => {
+          const row = byNumber.get(r.number)!;
+          return (
+            <li key={r.number} className={`${columns} text-sm`}>
+              <span className="text-right text-xs tabular-nums text-muted">{index + 1}</span>
+              <span className="font-black tracking-wide" style={{ color: readableText(row.color) }}>{row.driver.name_acronym}</span>
+              <span className="h-2.5 overflow-hidden rounded-full bg-white/5" aria-hidden="true">
+                <span className="block h-full rounded-full" style={{ width: `${(r.made / max) * 100}%`, backgroundColor: row.color }} />
+              </span>
+              <span className="text-right font-mono font-bold tabular-nums text-white">
+                <span className="sr-only">{t.made}: </span>
+                {r.made}
+              </span>
+              <span className="text-right font-mono text-xs tabular-nums text-muted">
+                <span className="sr-only">{t.lost}: </span>
+                {r.lost}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      {rows.length > 5 && (
+        <button
+          type="button"
+          onClick={() => setAll((value) => !value)}
+          className="tap self-start rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-bold text-zinc-200 transition-colors duration-150 hover:bg-white/10"
+        >
+          {all ? t.showLess : fill(t.showAll, { n: rows.length })}
+        </button>
+      )}
+    </div>
+  );
+}
+
+interface PassCount {
+  number: number;
+  made: number;
+  lost: number;
+}
+
+/**
+ * Ultrapassagens na pista. O OpenF1 conta qualquer troca de posição, então ficam de fora as que
+ * aconteceram com um dos dois no box (o horário da parada marca a saída; a troca vem antes dele) e
+ * as "ultrapassagens" em quem já tinha abandonado.
+ */
+function countOvertakes(overtakes: OF1Overtake[], pits: OF1Pit[], laps: OF1Lap[]) {
+  const pitWindows = new Map<number, [number, number][]>();
+  for (const pit of pits) {
+    const end = Date.parse(pit.date);
+    const lane = (pit.lane_duration ?? 25) * 1000;
+    pitWindows.set(pit.driver_number, [...(pitWindows.get(pit.driver_number) ?? []), [end - lane - 15_000, end + 15_000]]);
+  }
+  const inPit = (number: number, at: number) => (pitWindows.get(number) ?? []).some(([from, to]) => at >= from && at <= to);
+
+  // Fim da última volta de cada piloto (depois disso, ele já tinha parado)
+  const lastLapEnd = new Map<number, number>();
+  for (const lap of laps) {
+    if (!lap.date_start) continue;
+    const end = Date.parse(lap.date_start) + (lap.lap_duration ?? 0) * 1000;
+    lastLapEnd.set(lap.driver_number, Math.max(lastLapEnd.get(lap.driver_number) ?? 0, end));
+  }
+
+  const counts = new Map<number, PassCount>();
+  const entry = (number: number) => {
+    let value = counts.get(number);
+    if (!value) counts.set(number, (value = { number, made: 0, lost: 0 }));
+    return value;
+  };
+  let total = 0;
+  for (const pass of overtakes) {
+    const at = Date.parse(pass.date);
+    const by = pass.overtaking_driver_number;
+    const on = pass.overtaken_driver_number;
+    if (inPit(by, at) || inPit(on, at)) continue;
+    const stopped = lastLapEnd.get(on);
+    if (stopped !== undefined && at > stopped + 10_000) continue;
+    entry(by).made++;
+    entry(on).lost++;
+    total++;
+  }
+  const ranking = [...counts.values()].sort((a, b) => b.made - a.made || a.lost - b.lost);
+  return { total, ranking };
 }

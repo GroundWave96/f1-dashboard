@@ -2,6 +2,8 @@
 
 import React, { useState } from "react";
 import { useLanguage } from "../../../i18n/LanguageContext";
+import { decimal, fill } from "../../../i18n/format";
+import BlockCard from "./BlockCard";
 import { type DriverSummary, formatLap, type SessionData } from "../../../lib/openf1";
 import SegmentedControl from "../../ui/SegmentedControl";
 import { readableText } from "../../../lib/color";
@@ -11,7 +13,7 @@ const SECTOR_TINT = ["#a855f7", "#ef4444", "#eab308"];
 
 /** Volta mais rápida × volta teórica e a classificação de cada setor. */
 export default function SectorBoard({ data }: { data: SessionData }) {
-  const { dict } = useLanguage();
+  const { dict, lang } = useLanguage();
   const t = dict.session;
   const [mobileSector, setMobileSector] = useState("0");
   if (!data.fastest || !data.bestSectors.every(Boolean)) return null;
@@ -24,9 +26,13 @@ export default function SectorBoard({ data }: { data: SessionData }) {
       .filter((r) => r.sectors[index])
       .sort((a, b) => a.sectors[index]! - b.sectors[index]!);
 
+  const summary =
+    delta != null && delta < -0.0005
+      ? fill(t.sectorsSummary, { driver: data.fastest.driver.last_name, time: formatLap(data.fastest.lap), gap: decimal(Math.abs(delta), lang, 3) })
+      : fill(t.sectorsSummaryPerfect, { driver: data.fastest.driver.last_name, time: formatLap(data.fastest.lap) });
+
   return (
-    <div className="@container glass rounded-3xl p-4 sm:p-5 flex flex-col gap-4">
-      <span className="text-red-500 font-bold uppercase tracking-widest text-[10px]">{t.sectors}</span>
+    <BlockCard id="sectors" title={t.sectors} summary={summary} info={t.sectorsInfo}>
 
       <div className="grid gap-2 @2xl:grid-cols-2">
         <div className="rounded-2xl border border-purple-500/40 bg-purple-500/10 p-3 sm:p-4">
@@ -68,7 +74,7 @@ export default function SectorBoard({ data }: { data: SessionData }) {
           />
         ))}
       </div>
-    </div>
+    </BlockCard>
   );
 }
 

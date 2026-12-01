@@ -28,6 +28,7 @@ import { GridPenalties } from "./GridInfo";
 import StrategyBoard from "./StrategyBoard";
 import RaceTimeline from "./RaceTimeline";
 import PositionChart from "./PositionChart";
+import TeamRadio from "./TeamRadio";
 import LapCompare from "./LapCompare";
 
 /**
@@ -202,19 +203,40 @@ export default function SessionPage() {
             <TimingTable rows={data.data.rows} kind={kind} fastestLap={data.data.fastest?.lap ?? null} hasGrid={data.data.hasGrid} />
             <TopSpeed rows={data.data.rows} />
           </div>
-          {/* Mesma ordem em qualquer tela, cada bloco na largura toda (sem pares de alturas diferentes):
-              pneus → o que aconteceu → posições (corrida) → comparação de voltas → setores */}
-          {extras.data && (
-            <>
-              <StrategyBoard data={data.data} pits={extras.data.pits} kind={kind} className="swap-in" />
-              <RaceTimeline rows={data.data.rows} raceControl={extras.data.raceControl} weather={extras.data.weather} kind={kind} className="swap-in" />
-              {isRaceKind(kind) && (
-                <PositionChart rows={data.data.rows} laps={data.data.laps} positions={extras.data.positions} pits={extras.data.pits} raceControl={extras.data.raceControl} kind={kind} className="swap-in" />
-              )}
-            </>
-          )}
-          <LapCompare rows={data.data.rows} sessionKey={selected.session_key} />
-          <SectorBoard data={data.data} />
+          {/* Análises: cada uma é uma manchete (título + resumo) que abre o gráfico ao tocar, para a página não
+              virar um rolo sem fim. Mesma ordem em qualquer tela, cada bloco na largura toda:
+              pneus → o que aconteceu → posições e ultrapassagens (corrida) → rádio → comparação de voltas → setores */}
+          <div className="flex flex-col gap-3">
+            {extras.data && (
+              <>
+                <StrategyBoard data={data.data} pits={extras.data.pits} kind={kind} className="swap-in" />
+                <RaceTimeline rows={data.data.rows} raceControl={extras.data.raceControl} weather={extras.data.weather} kind={kind} className="swap-in" />
+                {isRaceKind(kind) && (
+                  <PositionChart
+                    rows={data.data.rows}
+                    laps={data.data.laps}
+                    positions={extras.data.positions}
+                    pits={extras.data.pits}
+                    raceControl={extras.data.raceControl}
+                    overtakes={extras.data.overtakes}
+                    kind={kind}
+                    className="swap-in"
+                  />
+                )}
+                <TeamRadio
+                  radios={extras.data.radios}
+                  rows={data.data.rows}
+                  laps={data.data.laps}
+                  kind={kind}
+                  sessionStart={selected.date_start}
+                  sessionEnd={selected.date_end}
+                  className="swap-in"
+                />
+              </>
+            )}
+            <LapCompare rows={data.data.rows} sessionKey={selected.session_key} />
+            <SectorBoard data={data.data} />
+          </div>
         </div>
       )}
     </div>
