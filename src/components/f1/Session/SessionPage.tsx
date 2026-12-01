@@ -192,7 +192,7 @@ export default function SessionPage() {
       ) : (
         <div key={selected.session_key} className="swap-in flex flex-col gap-4 sm:gap-5">
           <SessionPodium rows={data.data.rows} kind={kind} />
-          <GridPenalties rows={data.data.rows} kind={kind} />
+          <GridPenalties rows={data.data.rows} kind={kind} meeting={meeting ?? null} />
           <div className="grid items-start gap-4 sm:gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
             <TimingTable rows={data.data.rows} kind={kind} fastestLap={data.data.fastest?.lap ?? null} hasGrid={data.data.hasGrid} />
             <TopSpeed rows={data.data.rows} />

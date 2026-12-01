@@ -16,15 +16,10 @@ type FaqItem = { id: string; q: string; a: string; href: string; cta: string };
 export default function FaqPage() {
   const { dict } = useLanguage();
   const t = dict.faq;
-  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  // Uma pergunta aberta por vez: abrir outra fecha a anterior
+  const [open, setOpen] = useState<string | null>(null);
 
-  const toggle = (id: string) =>
-    setOpen((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const toggle = (id: string) => setOpen((current) => (current === id ? null : id));
 
   return (
     <div className="shell flex flex-col gap-6 py-4 sm:py-8 lg:grid lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-start lg:gap-8">
@@ -41,7 +36,7 @@ export default function FaqPage() {
 
       <ul className="flex flex-col gap-2.5">
         {(t.items as FaqItem[]).map((item, index) => (
-          <Question key={item.id} item={item} index={index} open={open.has(item.id)} onToggle={() => toggle(item.id)} />
+          <Question key={item.id} item={item} index={index} open={open === item.id} onToggle={() => toggle(item.id)} />
         ))}
         <li className="reveal glass flex flex-col gap-3 rounded-2xl p-4 lg:hidden" style={{ "--i": 8 } as React.CSSProperties}>
           <AskBlock />

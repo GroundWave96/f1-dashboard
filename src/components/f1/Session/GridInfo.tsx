@@ -2,7 +2,9 @@
 
 import React from "react";
 import { useLanguage } from "../../../i18n/LanguageContext";
-import { type DriverSummary, gridChange, isQualifyingKind, type SessionKind } from "../../../lib/openf1";
+import { gridReasons, loadFiaEvent } from "../../../lib/fia";
+import { useAsyncData } from "../../../lib/hooks";
+import { type DriverSummary, gridChange, isQualifyingKind, type OF1Meeting, type SessionKind } from "../../../lib/openf1";
 
 /** Posição por extenso curto: "7º" em português, "P7" em inglês. */
 export function usePlace() {
@@ -26,13 +28,15 @@ export function GridDelta({ change }: { change: number | null }) {
 /**
  * Aviso na qualificação quando punições mudaram o grid: quem larga atrás da posição que conquistou.
  * (Quem perde posições do resultado para o grid só pode ter sido punido; os outros sobem por consequência.)
+ * O motivo vem dos documentos dos comissários da FIA, quando o título deixa claro (troca de peças etc.).
  */
-export function GridPenalties({ rows, kind }: { rows: DriverSummary[]; kind: SessionKind | null }) {
+export function GridPenalties({ rows, kind, meeting }: { rows: DriverSummary[]; kind: SessionKind | null; meeting: OF1Meeting | null }) {
   const { dict } = useLanguage();
   const t = dict.session;
   const place = usePlace();
-  if (!isQualifyingKind(kind)) return null;
-  const penalized = rows.filter((row) => (gridChange(row, kind) ?? 0) < 0);
+  const penalized = isQualifyingKind(kind) ? rows.filter((row) => (gridChange(row, kind) ?? 0) < 0) : [];
+  // Só busca os documentos quando há alguém punido; o cartão aparece na hora e o motivo entra quando chega
+  const fia = useAsyncData(penalized.length && meeting ? `fia:${meeting.meeting_key}` : null, () => loadFiaEvent(meeting!));
   if (!penalized.length) return null;
 
   return (
@@ -45,17 +49,40 @@ export function GridPenalties({ rows, kind }: { rows: DriverSummary[]; kind: Ses
           {t.gridPenalties}
         </span>
         <p className="text-xs leading-relaxed text-zinc-300 text-pretty">{t.gridNote}</p>
+        {fia.data?.page && (
+          <a
+            href={fia.data.page}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="tap inline-flex w-fit items-center gap-1 text-xs font-bold text-red-400 transition-colors duration-150 hover:text-red-300"
+          >
+            {t.fiaDocs}
+            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M7 17 17 7M8 7h9v9" />
+            </svg>
+          </a>
+        )}
       </div>
       <ul className="flex flex-wrap gap-1.5">
-        {penalized.map((row) => (
-          <li key={row.driver.driver_number} className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] py-1 pl-1.5 pr-2.5 text-xs">
-            <span className="h-3.5 w-1 rounded-full" style={{ backgroundColor: row.color }} aria-hidden="true" />
-            <span className="font-black tracking-wide text-white">{row.driver.name_acronym}</span>
-            <span className="font-mono tabular-nums text-zinc-400">
-              {place(row.position)} <span aria-hidden="true">→</span> <span className="font-bold text-red-400">{place(row.grid!)}</span>
-            </span>
-          </li>
-        ))}
+        {penalized.map((row) => {
+          const reasons = meeting ? gridReasons(fia.data, row.driver.driver_number, meeting) : [];
+          return (
+            <li key={row.driver.driver_number} className="flex items-stretch gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] py-1 pl-1.5 pr-2.5 text-xs">
+              <span className="w-1 shrink-0 rounded-full" style={{ backgroundColor: row.color }} aria-hidden="true" />
+              <span className="flex flex-col justify-center gap-0.5">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="font-black tracking-wide text-white">{row.driver.name_acronym}</span>
+                  <span className="font-mono tabular-nums text-zinc-400">
+                    {place(row.position)} <span aria-hidden="true">→</span> <span className="font-bold text-red-400">{place(row.grid!)}</span>
+                  </span>
+                </span>
+                {reasons.length > 0 && (
+                  <span className="text-[11px] leading-snug text-zinc-400 animate-in fade-in duration-300">{reasons.map((reason) => t.gridReasons[reason]).join(" · ")}</span>
+                )}
+              </span>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

@@ -5,9 +5,12 @@
  * Fluxo: dado válido no banco → devolve na hora; vencido ou ausente → busca na fonte e grava;
  * fonte fora do ar → devolve o último dado guardado, mesmo vencido. Assim o site continua
  * funcionando quando a Jolpica ou o OpenF1 caem ou limitam as requisições.
+ *
+ * A terceira fonte, "fia", são os documentos dos comissários de cada etapa (server/fia.ts).
  */
+import { FiaError, fetchFiaEvent } from "./fia";
 
-export type Source = "jolpica" | "openf1";
+export type Source = "jolpica" | "openf1" | "fia";
 
 export interface CacheEnv {
   DB: D1Database;
@@ -42,7 +45,7 @@ export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
 
-const UPSTREAM: Record<Source, string> = {
+const UPSTREAM: Record<Exclude<Source, "fia">, string> = {
   jolpica: "https://api.jolpi.ca/ergast/f1/",
   openf1: "https://api.openf1.org/v1/",
 };
@@ -100,6 +103,19 @@ export function parseRequest(source: string, path: string, rawQuery: string): Ca
     return { source, path, query };
   }
 
+  if (source === "fia") {
+    // Só "documents?event=<nome da etapa>&year=<ano>"
+    const event = parts.find((part) => part.startsWith("event="));
+    const year = parts.find((part) => /^year=20\d\d$/.test(part));
+    if (path !== "documents" || parts.length !== 2 || !event || !year || event.length > 120) throw new BadRequestError("Pedido inválido");
+    try {
+      decodeURIComponent(event.slice(6));
+    } catch {
+      throw new BadRequestError("Nome da etapa inválido");
+    }
+    return { source, path, query };
+  }
+
   throw new BadRequestError("Fonte desconhecida");
 }
 
@@ -112,7 +128,17 @@ export function requestFromKey(key: string): CacheRequest {
   return { source: source as Source, path, query };
 }
 
-const upstreamUrl = (req: CacheRequest) => `${UPSTREAM[req.source]}${req.path}${req.query ? `?${req.query}` : ""}`;
+const upstreamUrl = (req: CacheRequest) => `${UPSTREAM[req.source as Exclude<Source, "fia">]}${req.path}${req.query ? `?${req.query}` : ""}`;
+
+async function fetchFia(req: CacheRequest): Promise<string> {
+  const params = new URLSearchParams(req.query);
+  try {
+    const event = await fetchFiaEvent(Number(params.get("year")), params.get("event") ?? "");
+    return JSON.stringify(event ?? { page: null, docs: [] });
+  } catch (error) {
+    throw new UpstreamError(error instanceof FiaError ? error.status : 504);
+  }
+}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -121,6 +147,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const RETRY_DELAYS = [800, 1600];
 
 async function fetchUpstream(req: CacheRequest): Promise<string> {
+  if (req.source === "fia") return fetchFia(req);
   let status = 504;
   for (let attempt = 0; ; attempt++) {
     let retryAfter = 0;
@@ -173,6 +200,13 @@ async function policyFor(env: CacheEnv, req: CacheRequest, body: string, now: nu
   const params = new Map(req.query.split("&").map((part) => part.split("=") as [string, string]));
   const year = Number(params.get("year"));
   if (year && year < currentYear) return done;
+
+  if (req.source === "fia") {
+    // Novos documentos saem durante o fim de semana e até alguns dias depois; aí a lista não muda mais
+    const dates = ((JSON.parse(body) as { docs?: { date: string | null }[] }).docs ?? []).map((d) => Date.parse(d.date ?? "")).filter(Number.isFinite);
+    if (dates.length && Math.max(...dates) + RULINGS_SETTLE < now) return done;
+    return { ttl: HOUR, immutable: false };
+  }
   // Consulta sem resultado: pode ser uma sessão que ainda não aconteceu, então tenta de novo logo
   if (body.trim() === "[]") return { ttl: 5 * MINUTE, immutable: false };
 
