@@ -131,8 +131,13 @@ export default function StrategyBoard({ data, pits, kind, className }: { data: S
                       </span>
                     );
                   })}
+                  {/* Abandono: o rótulo vem logo depois do fim da linha; perto da borda direita, encosta nela
+                      (com fundo escuro, por cima da linha) para não passar da tela no celular */}
                   {row.status && lastLap < totalLaps && (
-                    <span className="absolute top-1/2 -translate-y-1/2 pl-1 text-[10px] font-bold uppercase text-red-400" style={{ left: `${(lastLap / totalLaps) * 100}%` }}>
+                    <span
+                      className={`absolute top-1/2 -translate-y-1/2 whitespace-nowrap text-[10px] font-bold uppercase text-red-400 ${lastLap / totalLaps > 0.7 ? "right-0 rounded bg-zinc-950/85 px-1" : "pl-1"}`}
+                      style={lastLap / totalLaps > 0.7 ? undefined : { left: `${(lastLap / totalLaps) * 100}%` }}
+                    >
                       {dict.session.status[row.status]}
                     </span>
                   )}
