@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLanguage } from "../../../i18n/LanguageContext";
 import { useAsyncData, useNow, useRetryEvery } from "../../../lib/hooks";
@@ -30,6 +30,7 @@ import StrategyBoard from "./StrategyBoard";
 import RaceTimeline from "./RaceTimeline";
 import PositionChart from "./PositionChart";
 import TeamRadio from "./TeamRadio";
+import BlockShortcuts from "./BlockShortcuts";
 import LapCompare from "./LapCompare";
 
 /**
@@ -40,6 +41,8 @@ export default function SessionPage() {
   const { dict } = useLanguage();
   const t = dict.session;
   const router = useRouter();
+  // Análises (pneus, linha do tempo...): os atalhos do topo leem os blocos daqui
+  const analyses = useRef<HTMLDivElement>(null);
   const params = useSearchParams();
   const now = useNow(60_000);
 
@@ -212,10 +215,11 @@ export default function SessionPage() {
             <TimingTable rows={data.data.rows} kind={kind} fastestLap={data.data.fastest?.lap ?? null} hasGrid={data.data.hasGrid} />
             <TopSpeed rows={data.data.rows} />
           </div>
-          {/* Análises: cada uma é uma manchete (título + resumo) que abre o gráfico ao tocar, para a página não
-              virar um rolo sem fim. Mesma ordem em qualquer tela, cada bloco na largura toda:
-              pneus → o que aconteceu → posições e ultrapassagens (corrida) → rádio → comparação de voltas → setores */}
-          <div className="flex flex-col gap-3">
+          {/* Análises, todas abertas e na largura toda, na mesma ordem em qualquer tela:
+              pneus → o que aconteceu → posições e ultrapassagens (corrida) → rádio → comparação de voltas → setores.
+              No topo, atalhos para cada uma (presos abaixo da barra enquanto se rola por elas) */}
+          <div ref={analyses} className="flex flex-col gap-4 sm:gap-5">
+            <BlockShortcuts container={analyses} />
             {extras.data && (
               <>
                 <StrategyBoard data={data.data} pits={extras.data.pits} kind={kind} className="swap-in" />
