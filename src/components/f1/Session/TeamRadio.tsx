@@ -4,11 +4,13 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLanguage } from "../../../i18n/LanguageContext";
 import { fill, plural } from "../../../i18n/format";
 import { readableText } from "../../../lib/color";
+import { useAsyncData } from "../../../lib/hooks";
 import { type DriverSummary, isRaceKind, type OF1Lap, type OF1TeamRadio, type SessionKind } from "../../../lib/openf1";
 import Select from "../../ui/Select";
 import BlockCard from "./BlockCard";
 
 interface Props {
+  sessionKey: number;
   radios: OF1TeamRadio[];
   rows: DriverSummary[];
   laps: OF1Lap[];
@@ -20,17 +22,36 @@ interface Props {
 
 const PAGE = 6;
 
+type Transcripts = Record<string, { original: string; pt: string | null }>;
+
+// Textos do rádio (transcrição e tradução automáticas feitas pelo robô); sem eles, só os áudios
+async function loadTranscripts(sessionKey: number, signal: AbortSignal): Promise<Transcripts> {
+  try {
+    const res = await fetch(`/api/radio?session_key=${sessionKey}`, { signal });
+    return res.ok ? ((await res.json()) as Transcripts) : {};
+  } catch (error) {
+    if (signal.aborted) throw error;
+    return {};
+  }
+}
+
 /**
  * Rádio das equipes: as conversas entre piloto e engenheiro que a F1 libera (uma seleção, não todas),
  * em ordem, com a volta (corrida) ou o minuto da sessão. Um áudio por vez.
  */
-export default function TeamRadio({ radios, rows, laps, kind, sessionStart, sessionEnd, className }: Props) {
-  const { dict } = useLanguage();
+export default function TeamRadio({ sessionKey, radios, rows, laps, kind, sessionStart, sessionEnd, className }: Props) {
+  const { dict, lang } = useLanguage();
   const t = dict.session.radio;
   const race = isRaceKind(kind);
   const [driver, setDriver] = useState("all");
   const [all, setAll] = useState(false);
   const player = usePlayer();
+  const transcripts = useAsyncData(radios.length ? `radio-text:${sessionKey}` : null, (signal) => loadTranscripts(sessionKey, signal));
+  // Em português, a tradução; em inglês, o que foi dito
+  const textOf = (url: string) => {
+    const entry = transcripts.data?.[url];
+    return entry ? (lang === "pt" ? (entry.pt ?? entry.original) : entry.original) : null;
+  };
 
   const byNumber = useMemo(() => new Map(rows.map((r) => [r.driver.driver_number, r])), [rows]);
   const lapsBy = useMemo(() => {
@@ -152,6 +173,9 @@ export default function TeamRadio({ radios, rows, laps, kind, sessionStart, sess
                   </span>
                 )}
               </button>
+              {textOf(clip.recording_url) && (
+                <p className="-mt-1 pb-3 pl-[3.75rem] pr-3 text-sm leading-snug text-zinc-200 text-pretty">“{textOf(clip.recording_url)}”</p>
+              )}
               {active && (
                 <span className="absolute inset-x-0 bottom-0 h-0.5 bg-white/10" aria-hidden="true">
                   <span className="block h-full transition-[width] duration-200 ease-linear" style={{ width: `${player.duration ? (player.time / player.duration) * 100 : 0}%`, backgroundColor: row.color }} />
@@ -162,6 +186,7 @@ export default function TeamRadio({ radios, rows, laps, kind, sessionStart, sess
         })}
       </ol>
       {player.failed && <p className="text-xs text-muted">{t.failed}</p>}
+      {visible.some((clip) => textOf(clip.recording_url)) && <p className="text-xs text-muted">{lang === "pt" ? t.autoNotePt : t.autoNote}</p>}
       {filtered.length > PAGE && (
         <button
           type="button"

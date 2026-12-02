@@ -26,10 +26,12 @@ export default function BlockShortcuts({ container }: { container: React.RefObje
     if (!root) return;
     const read = () => {
       const found = [...root.querySelectorAll<HTMLElement>("[data-block]")].map((el) => ({ id: el.id, title: el.dataset.block ?? "" }));
-      setShortcuts((current) => (current.map((s) => s.id).join() === found.map((s) => s.id).join() ? current : found));
+      const signature = (list: Shortcut[]) => list.map((s) => `${s.id}=${s.title}`).join("|");
+      setShortcuts((current) => (signature(current) === signature(found) ? current : found));
     };
     const observer = new MutationObserver(read);
-    observer.observe(root, { childList: true, subtree: true });
+    // Blocos que entram ou saem e títulos que mudam (troca de idioma)
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-block"] });
     queueMicrotask(read);
     return () => observer.disconnect();
   }, [container]);

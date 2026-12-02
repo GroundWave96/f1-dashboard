@@ -24,3 +24,7 @@ enabled = true
 [[services]]
 binding = "SELF"
 service = "f1dash-sync"
+
+# Inteligência artificial da Cloudflare (cota gratuita diária): transcrição e tradução do rádio (server/radio.ts)
+[ai]
+binding = "AI"

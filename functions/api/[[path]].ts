@@ -5,6 +5,8 @@
  *   /api/openf1/laps?session_key=11407                   → OpenF1 (voltas, setores, telemetria...)
  *   /api/status                                          → situação do banco e da sincronização
  *   /api/agenda.ics?tipo=principais&lang=en              → agenda da temporada para assinar (server/agenda.ts)
+ *   /api/radio?session_key=11420                         → textos do rádio da sessão (server/radio.ts)
+ *   /api/og/sessao/11420.png                             → imagem de prévia de link (server/og)
  *
  * Responde a partir do banco D1 (server/cache.ts) e guarda uma cópia curta na borda da Cloudflare,
  * perto do visitante, para as próximas visitas nem precisarem consultar o banco.
@@ -12,6 +14,7 @@
 import { buildAgenda } from "../../server/agenda";
 import { BadRequestError, type CacheEnv, DAY, getOrFetch, parseRequest, UpstreamError } from "../../server/cache";
 import { shareImage } from "../../server/og/share";
+import { sessionTranscripts } from "../../server/radio";
 
 const json = (data: unknown, status = 200, cacheControl = "no-store") =>
   new Response(JSON.stringify(data), {
@@ -69,6 +72,12 @@ export const onRequestGet: PagesFunction<CacheEnv> = async ({ request, env, para
   const url = new URL(request.url);
   if (segments.length === 1 && segments[0] === "agenda.ics") return agenda(env, url, waitUntil);
   if (segments.length === 3 && segments[0] === "og") return ogImage(env, url, segments[1], segments[2], waitUntil);
+  if (segments.length === 1 && segments[0] === "radio") {
+    // Textos do rádio de uma sessão (transcrição e tradução feitas pelo robô; vão chegando aos poucos)
+    const key = url.searchParams.get("session_key") ?? "";
+    if (!/^\d{1,7}$/.test(key)) return json({ error: "Sessão inválida" }, 400);
+    return json(await sessionTranscripts(env, Number(key)).catch(() => ({})), 200, "public, max-age=300");
+  }
   const [source = "", ...rest] = segments;
   let req;
   try {

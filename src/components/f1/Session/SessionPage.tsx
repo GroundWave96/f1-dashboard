@@ -237,6 +237,7 @@ export default function SessionPage() {
                   />
                 )}
                 <TeamRadio
+                  sessionKey={selected.session_key}
                   radios={extras.data.radios}
                   rows={data.data.rows}
                   laps={data.data.laps}
