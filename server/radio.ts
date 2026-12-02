@@ -3,7 +3,7 @@
  * inteligência artificial da própria Cloudflare (Workers AI), dentro da cota gratuita diária.
  *
  * O robô (worker, a cada 10 minutos) pega alguns áudios ainda sem texto das sessões guardadas no banco
- * (as mais recentes primeiro), transcreve (Whisper) e traduz para o português (Llama), e guarda em
+ * (as mais recentes primeiro), transcreve (Whisper) e traduz para o português (GPT-OSS), e guarda em
  * radio_transcripts. O site lê por /api/radio?session_key=K. Se a cota do dia acabar, continua no dia
  * seguinte; se um modelo for desativado pela Cloudflare, os áudios só ficam sem texto (nada quebra).
  */
@@ -14,8 +14,10 @@ export interface RadioEnv extends CacheEnv {
 }
 
 const ASR_MODEL = "@cf/openai/whisper-large-v3-turbo";
-// Tradução: o primeiro que responder (o segundo é reserva, caso o primeiro seja desativado)
-const TRANSLATE_MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-4-scout-17b-16e-instruct"];
+// Tradução: o primeiro que responder. Escolhidos comparando traduções de rádios reais (dez/2026): o GPT-OSS
+// 120B foi o mais natural ("Box nesta volta. Vamos para os duros."); o Mistral Small é a reserva, caso o
+// primeiro seja desativado. Modelos que "pensam" antes de responder precisam de folga em max_tokens
+const TRANSLATE_MODELS = ["@cf/openai/gpt-oss-120b", "@cf/mistralai/mistral-small-3.1-24b-instruct"];
 const MAX_ATTEMPTS = 3;
 
 const SYSTEM = [
@@ -34,17 +36,37 @@ interface Clip {
   recording_url: string;
 }
 
+// Cada modelo devolve o texto num formato: { response }, estilo OpenAI (choices) ou estilo Responses (output)
+function replyText(result: unknown): string | null {
+  const r = result as {
+    response?: unknown;
+    choices?: { message?: { content?: unknown } }[];
+    output?: { type?: string; content?: { type?: string; text?: unknown }[] }[];
+  };
+  if (typeof r?.response === "string") return r.response;
+  const choice = r?.choices?.[0]?.message?.content;
+  if (typeof choice === "string") return choice;
+  for (const item of r?.output ?? []) {
+    if (item.type !== "message") continue;
+    for (const part of item.content ?? []) if (part.type === "output_text" && typeof part.text === "string") return part.text;
+  }
+  return null;
+}
+
 async function translate(ai: Ai, text: string) {
   for (const model of TRANSLATE_MODELS) {
     try {
-      const result = (await ai.run(model as Parameters<Ai["run"]>[0], {
+      const result = await ai.run(model as Parameters<Ai["run"]>[0], {
         messages: [
           { role: "system", content: SYSTEM },
           { role: "user", content: text },
         ],
-        max_tokens: 600,
-      } as never)) as { response?: string };
-      const out = result.response?.trim();
+        max_tokens: 2000,
+      } as never);
+      const out = replyText(result)
+        ?.replace(/[\u2010\u2011]/g, "-")
+        .replace(/^["“”']+|["“”']+$/g, "")
+        .trim();
       if (out) return out;
     } catch (error) {
       if (quotaExceeded(error)) throw error;
@@ -91,9 +113,35 @@ async function transcribe(env: RadioEnv, sessionKey: number, clip: Clip) {
   }
 }
 
+/**
+ * Textos já transcritos que ainda não têm tradução (o modelo falhou, ou a tradução foi refeita ao trocar
+ * de modelo): traduz sem baixar nem transcrever o áudio de novo.
+ */
+async function translatePending(env: RadioEnv, limit: number) {
+  const { results } = await env.DB.prepare(
+    "SELECT url, original, language FROM radio_transcripts WHERE original != '' AND pt IS NULL AND attempts < ? ORDER BY session_key DESC LIMIT ?",
+  )
+    .bind(MAX_ATTEMPTS, limit)
+    .all<{ url: string; original: string; language: string | null }>();
+  for (const row of results) {
+    const pt = row.language === "pt" ? row.original : await translate(env.AI!, row.original);
+    await env.DB.prepare(pt ? "UPDATE radio_transcripts SET pt = ?, updated_at = ? WHERE url = ?" : "UPDATE radio_transcripts SET attempts = attempts + 1, updated_at = ? WHERE url = ?")
+      .bind(...(pt ? [pt, Date.now(), row.url] : [Date.now(), row.url]))
+      .run();
+  }
+  return results.length;
+}
+
 /** Chamado pelo robô: transcreve até `limit` áudios pendentes. Devolve uma nota para o registro. */
 export async function transcribePending(env: RadioEnv, limit = 3) {
   if (!env.AI || limit <= 0) return "";
+  let translated = 0;
+  try {
+    translated = await translatePending(env, 6);
+  } catch (error) {
+    if (quotaExceeded(error)) return "rádio: cota de IA do dia esgotada";
+    throw error;
+  }
   // Sessões com rádio guardado, das mais novas para as mais antigas (chave maior = mais recente)
   const { results: rows } = await env.DB.prepare(
     `SELECT key, immutable FROM cache WHERE key LIKE 'openf1:team_radio?session_key=%'
@@ -131,7 +179,8 @@ export async function transcribePending(env: RadioEnv, limit = 3) {
     if (quotaExceeded(error)) return `rádio: ${done} transcritos, cota de IA do dia esgotada`;
     throw error;
   }
-  return done ? `rádio: ${done} transcritos` : "";
+  const parts = [done ? `${done} transcritos` : "", translated ? `${translated} traduzidos` : ""].filter(Boolean);
+  return parts.length ? `rádio: ${parts.join(", ")}` : "";
 }
 
 /** Textos de uma sessão para o site: { [endereço do áudio]: { original, pt } }. */
