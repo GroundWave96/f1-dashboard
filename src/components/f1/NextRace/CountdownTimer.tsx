@@ -6,6 +6,8 @@ import { useLanguage } from "../../../i18n/LanguageContext";
 interface CountdownTimerProps {
   target: number;
   now: number;
+  // Números menores, para caber em meia coluna
+  compact?: boolean;
 }
 
 const getTimeLeft = (distanceMs: number) => {
@@ -18,7 +20,7 @@ const getTimeLeft = (distanceMs: number) => {
   };
 };
 
-export default function CountdownTimer({ target, now }: CountdownTimerProps) {
+export default function CountdownTimer({ target, now, compact = false }: CountdownTimerProps) {
   const { dict } = useLanguage();
   const timeLeft = getTimeLeft(target - now);
 
@@ -30,19 +32,19 @@ export default function CountdownTimer({ target, now }: CountdownTimerProps) {
   ];
 
   return (
-    <div className="flex items-start justify-center landscape:justify-start gap-[clamp(0.5rem,2vw,1.5rem)]" role="timer">
+    <div className={`flex items-start justify-center landscape:justify-start ${compact ? "gap-[clamp(0.25rem,1.2vw,1.5rem)]" : "gap-[clamp(0.5rem,2vw,1.5rem)]"}`} role="timer">
       {units.map((unit, index) => (
         <React.Fragment key={unit.label}>
           {index > 0 && (
-            <span className="text-zinc-700 font-light leading-none text-[clamp(1.1rem,min(4vh,5vw),2.5rem)] lg:landscape:text-[clamp(1.5rem,min(5.5vh,3.2vw),3.75rem)] mt-[0.15em]" aria-hidden="true">:</span>
+            <span className={`text-zinc-700 font-light leading-none text-[clamp(1.1rem,min(4vh,5vw),2.5rem)] mt-[0.15em] ${compact ? "" : "lg:landscape:text-[clamp(1.5rem,min(5.5vh,3.2vw),3.75rem)]"}`} aria-hidden="true">:</span>
           )}
           <div className="flex flex-col items-center min-w-[3.2ch]">
             <span
-              className={`font-mono font-bold tracking-tighter tabular-nums leading-none text-[clamp(1.6rem,min(6.2vh,9vw),3.75rem)] lg:landscape:text-[clamp(2.5rem,min(9vh,5.2vw),6rem)] ${unit.highlight ? "text-red-500" : "text-white"}`}
+              className={`font-mono font-bold tracking-tighter tabular-nums leading-none ${compact ? "text-[clamp(1.9rem,10vw,3rem)] landscape:text-[clamp(1.6rem,min(6.5vh,3.1vw),4rem)]" : "text-[clamp(1.6rem,min(6.2vh,9vw),3.75rem)] lg:landscape:text-[clamp(2.5rem,min(9vh,5.2vw),6rem)]"} ${unit.highlight ? "text-red-500" : "text-white"}`}
             >
               {String(unit.value).padStart(2, "0")}
             </span>
-            <span className="text-[9px] sm:text-[11px] lg:landscape:text-xs text-muted uppercase tracking-widest mt-1.5">{unit.label}</span>
+            <span className={`text-muted uppercase mt-1.5 ${compact ? "text-[10px] tracking-wider sm:text-[11px] [@media(max-height:500px)]:text-[10px] [@media(max-height:500px)]:tracking-normal" : "text-[9px] sm:text-[11px] lg:landscape:text-xs tracking-widest"}`}>{unit.label}</span>
           </div>
         </React.Fragment>
       ))}

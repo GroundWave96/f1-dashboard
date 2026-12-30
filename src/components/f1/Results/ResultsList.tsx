@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Image from "next/image";
 import { RaceResult } from "../../../types/f1";
-import { getConstructorLogo, getPositionStyle, getResultOutcome, nationalityToISO, OUTCOME_LABEL, translateStatus } from "../../../lib/f1-utils";
+import { getConstructorLogo, getPositionStyle, getResultOutcome, isLapped, nationalityToISO, OUTCOME_LABEL, translateStatus } from "../../../lib/f1-utils";
 import { useLanguage } from "../../../i18n/LanguageContext";
 import RankFrame, { rankRowClass } from "../../ui/RankFrame";
 import ResultDetailsModal from "./ResultDetailsModal";
@@ -61,7 +61,7 @@ export default function ResultsList({ results, raceName }: ResultsListProps) {
                       {OUTCOME_LABEL[outcome]}
                     </span>
                   )}
-                  <span className="text-[10px] font-mono text-muted whitespace-nowrap">{row.Time ? row.Time.time : statusText}</span>
+                  <span className="text-[10px] font-mono text-muted whitespace-nowrap">{row.Time && !isLapped(row) ? row.Time.time : statusText}</span>
                 </span>
               </button>
             </li>

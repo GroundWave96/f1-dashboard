@@ -21,7 +21,7 @@ function BellIcon({ on, className = "h-5 w-5" }: { on: boolean; className?: stri
  * "Avisar antes da largada": notificação uns 15 minutos antes de cada sessão. Fica ao lado do
  * "Adicionar à agenda" da próxima corrida. Navegador sem avisos (e que não seja iPhone): não aparece.
  */
-export default function StartAlerts({ className = "" }: { className?: string }) {
+export default function StartAlerts({ variant = "card", className = "" }: { variant?: "card" | "pill"; className?: string }) {
   const { dict } = useLanguage();
   const t = dict.nextRace.alerts;
   const [support, setSupport] = useState<PushSupport>("no");
@@ -43,17 +43,28 @@ export default function StartAlerts({ className = "" }: { className?: string }) 
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={`group flex items-center gap-2.5 rounded-lg border py-1.5 pl-3 pr-4 text-left shadow-lg transition-[color,background-color,border-color,scale] duration-200 ease-fluid motion-safe:active:scale-[0.96] ${on ? "border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15" : "border-zinc-800/60 bg-zinc-950/50 hover:border-red-500/50 hover:bg-zinc-800/70"} ${className}`}
-      >
-        <BellIcon on={on} className={`h-5 w-5 shrink-0 ${on ? "text-emerald-400" : "text-red-500"}`} />
-        <span className="flex flex-col leading-tight">
-          <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-muted transition-colors group-hover:text-red-400 [@media(max-height:500px)]:hidden">{t.eyebrow}</span>
-          <span className="text-sm sm:text-base font-medium text-zinc-200 transition-colors group-hover:text-white">{on ? t.on : t.button}</span>
-        </span>
-      </button>
+      {variant === "pill" ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={`tap inline-flex min-h-11 items-center gap-2 rounded-full border px-5 text-sm font-bold text-white transition-[background-color,scale] duration-150 motion-safe:active:scale-[0.96] ${on ? "border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15" : "border-white/10 bg-white/5 hover:bg-white/10"} ${className}`}
+        >
+          <BellIcon on={on} className={`h-4 w-4 ${on ? "text-emerald-400" : "text-red-400"}`} />
+          {on ? t.on : t.button}
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={`group flex items-center gap-2.5 rounded-lg border py-1.5 pl-3 pr-4 text-left shadow-lg transition-[color,background-color,border-color,scale] duration-200 ease-fluid motion-safe:active:scale-[0.96] ${on ? "border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/15" : "border-zinc-800/60 bg-zinc-950/50 hover:border-red-500/50 hover:bg-zinc-800/70"} ${className}`}
+        >
+          <BellIcon on={on} className={`h-5 w-5 shrink-0 ${on ? "text-emerald-400" : "text-red-500"}`} />
+          <span className="flex flex-col leading-tight">
+            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-muted transition-colors group-hover:text-red-400 [@media(max-height:500px)]:hidden">{t.eyebrow}</span>
+            <span className="text-sm sm:text-base font-medium text-zinc-200 transition-colors group-hover:text-white">{on ? t.on : t.button}</span>
+          </span>
+        </button>
+      )}
       {open && <AlertsDialog support={support} on={on} onChange={setOn} onClose={() => setOpen(false)} />}
     </>
   );

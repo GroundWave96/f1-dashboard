@@ -46,6 +46,7 @@ export default function TitleFight({ season, calendar, standingsRound, drivers, 
   const shown = alive.slice(0, MAX_ROWS);
   // Completa as linhas com quem já está fora da disputa (aparece apagado), para dar contexto
   const eliminated = contenders.filter((c) => !c.alive);
+  // Temporada encerrada: não há mais disputa, só a classificação final
   const rows = [...shown, ...eliminated.slice(0, Math.max(1, MAX_ROWS - shown.length))];
   const hiddenAlive = alive.length - shown.length;
   const scale = Math.max(...rows.map((c) => c.maxPoints), 1);
@@ -62,7 +63,7 @@ export default function TitleFight({ season, calendar, standingsRound, drivers, 
     <div className="h-full glass rounded-3xl p-4 sm:p-6 flex flex-col gap-[clamp(0.75rem,2vh,1.25rem)]">
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-col min-w-0">
-          <span className="text-red-500 font-bold uppercase tracking-widest text-[10px]">{dict.highlights.titleFight}</span>
+          <span className="text-red-500 font-bold uppercase tracking-widest text-[10px]">{seasonDone ? dict.seasonHub.finalStandings : dict.highlights.titleFight}</span>
           <span className="text-xs text-zinc-400 mt-1">{seasonDone ? `${dict.standings.season} ${season}` : summary}</span>
         </div>
         <SegmentedControl
@@ -93,9 +94,9 @@ export default function TitleFight({ season, calendar, standingsRound, drivers, 
         {rows.map((c, index) => {
           const meta = info.get(c.id);
           const isLeader = index === 0;
-          const color = !c.alive ? "bg-zinc-600" : isLeader ? "bg-red-500" : "bg-zinc-300";
+          const color = seasonDone ? (isLeader ? "bg-yellow-400" : "bg-zinc-400") : !c.alive ? "bg-zinc-600" : isLeader ? "bg-red-500" : "bg-zinc-300";
           return (
-            <li key={c.id} className={`grid grid-cols-[1.25rem_minmax(0,6.5rem)_1fr_3rem] sm:grid-cols-[1.25rem_8.5rem_1fr_3.5rem] items-center gap-2 sm:gap-3 ${c.alive ? "" : "opacity-50"} ${index >= 3 ? "hide-short" : ""}`}>
+            <li key={c.id} className={`grid grid-cols-[1.25rem_minmax(0,6.5rem)_1fr_3rem] sm:grid-cols-[1.25rem_8.5rem_1fr_3.5rem] items-center gap-2 sm:gap-3 ${c.alive || seasonDone ? "" : "opacity-50"} ${index >= 3 ? "hide-short" : ""}`}>
               <span className="text-xs font-bold text-muted text-right">{contenders.indexOf(c) + 1}</span>
               <div className="flex items-center gap-2 min-w-0">
                 {meta?.logo && (
@@ -103,8 +104,8 @@ export default function TitleFight({ season, calendar, standingsRound, drivers, 
                 )}
                 <div className="flex flex-col min-w-0">
                   <span className="text-xs sm:text-sm font-bold text-white uppercase truncate" title={meta?.full}>{meta?.name}</span>
-                  <span className={`text-[10px] truncate ${!c.alive ? "text-muted" : isLeader ? "text-red-400" : "text-muted"}`}>
-                    {!c.alive ? dict.highlights.eliminated : isLeader ? dict.highlights.leader : `-${c.gap} ${dict.standings.pts.toLowerCase()}`}
+                  <span className={`text-[10px] truncate ${!c.alive && !seasonDone ? "text-muted" : isLeader ? (seasonDone ? "text-yellow-400" : "text-red-400") : "text-muted"}`}>
+                    {isLeader ? (seasonDone ? dict.highlights.champion : dict.highlights.leader) : !c.alive && !seasonDone ? dict.highlights.eliminated : `−${c.gap} ${dict.standings.pts.toLowerCase()}`}
                   </span>
                 </div>
               </div>
@@ -128,7 +129,7 @@ export default function TitleFight({ season, calendar, standingsRound, drivers, 
       {hiddenAlive > 0 && (
         <span className="text-[11px] text-muted">+{hiddenAlive} {dict.highlights.othersAlive}</span>
       )}
-      <p className="text-[10px] text-muted leading-relaxed border-t border-zinc-800/60 pt-3 hide-short">{dict.highlights.tiebreakNote}</p>
+      {!seasonDone && <p className="text-[10px] text-muted leading-relaxed border-t border-zinc-800/60 pt-3 hide-short">{dict.highlights.tiebreakNote}</p>}
     </div>
   );
 }

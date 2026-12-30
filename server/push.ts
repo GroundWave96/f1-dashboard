@@ -13,7 +13,10 @@
  * A autenticação com os serviços de notificação (Apple, Google, Mozilla, Microsoft) usa o par de chaves
  * VAPID: a pública fica no site (src/lib/push.ts) e aqui; a privada é um segredo do worker (VAPID_PRIVATE_JWK).
  */
-import { type CacheEnv, getOrFetch } from "./cache";
+import { raceName } from "../src/lib/raceNames";
+import type { Session as Moment } from "../src/types/f1";
+import type { CacheEnv } from "./cache";
+import { scheduledRaces } from "./calendar";
 
 export const VAPID_PUBLIC_KEY = "BOFnnMYja2MCEGHfAdrEPXg5dwutD-XgCGQquDZg5v8HTvaxA3Fldo3iw4mZ3ycfqJw0S3DpRARaSQ8jCIwWZQk";
 
@@ -46,23 +49,6 @@ export function validEndpoint(endpoint: unknown): endpoint is string {
 
 // ---- Calendário: sessões com horário ----
 
-interface Moment {
-  date: string;
-  time?: string;
-}
-
-interface Race extends Moment {
-  season: string;
-  round: string;
-  raceName: string;
-  FirstPractice?: Moment;
-  SecondPractice?: Moment;
-  ThirdPractice?: Moment;
-  SprintQualifying?: Moment;
-  Sprint?: Moment;
-  Qualifying?: Moment;
-}
-
 export interface ScheduledSession {
   id: string;
   start: number;
@@ -80,9 +66,8 @@ const SESSIONS = [
   { key: "Qualifying", id: "quali", main: true, name: { pt: "Classificação", en: "Qualifying" } },
 ] as const;
 
-export async function scheduledSessions(env: CacheEnv): Promise<ScheduledSession[]> {
-  const result = await getOrFetch(env, { source: "jolpica", path: "current.json", query: "" }, { touch: false });
-  const races = (JSON.parse(result.body) as { MRData?: { RaceTable?: { Races?: Race[] } } }).MRData?.RaceTable?.Races ?? [];
+export async function scheduledSessions(env: CacheEnv, now = Date.now()): Promise<ScheduledSession[]> {
+  const races = await scheduledRaces(env, now);
   const out: ScheduledSession[] = [];
   for (const race of races) {
     const list = [
@@ -100,7 +85,7 @@ export async function scheduledSessions(env: CacheEnv): Promise<ScheduledSession
 
 /** Texto da notificação da sessão mais próxima (o programa de fundo do site pede isto ao receber o toque). */
 export async function upcomingNotice(env: CacheEnv, now = Date.now()) {
-  const sessions = await scheduledSessions(env);
+  const sessions = await scheduledSessions(env, now);
   const session = sessions.find((s) => s.start > now - 10 * MINUTE && s.start - now <= LEAD + 15 * MINUTE);
   if (!session) return null;
   const minutes = Math.max(0, Math.round((session.start - now) / MINUTE));
@@ -110,7 +95,7 @@ export async function upcomingNotice(env: CacheEnv, now = Date.now()) {
     url: "/",
     pt: {
       title: `${isRace ? "🏁" : "⏱️"} ${session.name.pt} ${minutes > 0 ? `em ${minutes} min` : "começando"}`,
-      body: `${session.raceName}. Toque para acompanhar.`,
+      body: `${raceName(session.raceName, "pt")}. Toque para acompanhar.`,
     },
     en: {
       title: `${isRace ? "🏁" : "⏱️"} ${session.name.en} ${minutes > 0 ? `in ${minutes} min` : "starting"}`,
@@ -183,7 +168,7 @@ export async function sendBatch(env: PushEnv, sessionId: string, main: boolean, 
 /** Chamado pelo robô a cada execução: avisa das sessões que começam nos próximos 20 minutos. */
 export async function sendStartAlerts(env: PushEnv, now = Date.now()) {
   if (!env.VAPID_PRIVATE_JWK) return "";
-  const sessions = await scheduledSessions(env);
+  const sessions = await scheduledSessions(env, now);
   const due = sessions.filter((s) => s.start > now && s.start - now <= LEAD);
   const notes: string[] = [];
   for (const session of due) {

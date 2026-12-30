@@ -6,6 +6,7 @@ import { Driver, Race } from "../../../types/f1";
 import { getRaceSessions } from "../../../lib/sessions";
 import { countryToISO } from "../../../lib/f1-utils";
 import { useDialog } from "../../../lib/hooks";
+import { raceName } from "../../../lib/raceNames";
 import { useLanguage } from "../../../i18n/LanguageContext";
 import { TrophyIcon } from "../../ui/icons";
 
@@ -29,7 +30,7 @@ export default function RaceDetailsModal({ race, winner, onClose }: RaceDetailsM
 
   // Renderizado direto no <body>: nenhum container da página interfere na posição do modal
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 font-sans text-white" role="dialog" aria-modal="true" aria-label={race.raceName}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 font-sans text-white" role="dialog" aria-modal="true" aria-label={raceName(race.raceName, lang)}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200" onClick={onClose} />
 
       <div className="relative w-full max-w-md max-h-[92dvh] overflow-y-auto custom-scrollbar bg-zinc-900/90 backdrop-blur-xl border border-zinc-700/50 rounded-3xl shadow-2xl p-6 animate-in fade-in motion-safe:zoom-in-95 duration-200">
@@ -55,7 +56,7 @@ export default function RaceDetailsModal({ race, winner, onClose }: RaceDetailsM
             </span>
           )}
         </div>
-        <h3 className="text-xl font-bold text-white uppercase tracking-wider leading-tight">{race.raceName}</h3>
+        <h3 className="text-xl font-bold text-white uppercase tracking-wider leading-tight">{raceName(race.raceName, lang)}</h3>
         <p className="text-xs text-muted mb-5">
           {race.Circuit.circuitName} • {race.Circuit.Location.locality}, {race.Circuit.Location.country}
         </p>

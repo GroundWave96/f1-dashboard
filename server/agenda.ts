@@ -6,25 +6,10 @@
  *
  * Opções: ?tipo=principais (só classificações, sprints e corridas) e ?lang=en.
  */
-import { type CacheEnv, getOrFetch } from "./cache";
-
-interface Moment {
-  date: string;
-  time?: string;
-}
-
-interface Race extends Moment {
-  season: string;
-  round: string;
-  raceName: string;
-  Circuit: { circuitName: string; Location: { locality: string; country: string } };
-  FirstPractice?: Moment;
-  SecondPractice?: Moment;
-  ThirdPractice?: Moment;
-  SprintQualifying?: Moment;
-  Sprint?: Moment;
-  Qualifying?: Moment;
-}
+import { raceName } from "../src/lib/raceNames";
+import type { Session as Moment } from "../src/types/f1";
+import type { CacheEnv } from "./cache";
+import { scheduledRaces } from "./calendar";
 
 type Lang = "pt" | "en";
 
@@ -81,26 +66,12 @@ function fold(line: string) {
 
 const startOf = (moment: Moment) => Date.parse(`${moment.date}T${moment.time ?? "12:00:00Z"}`);
 
-async function seasonRaces(env: CacheEnv, path: string): Promise<Race[]> {
-  try {
-    const result = await getOrFetch(env, { source: "jolpica", path, query: "" });
-    return (JSON.parse(result.body) as { MRData?: { RaceTable?: { Races?: Race[] } } }).MRData?.RaceTable?.Races ?? [];
-  } catch {
-    return [];
-  }
-}
-
 export async function buildAgenda(env: CacheEnv, url: URL) {
   const lang: Lang = url.searchParams.get("lang") === "en" ? "en" : "pt";
   const mainOnly = url.searchParams.get("tipo") === "principais";
   const t = TEXT[lang];
 
-  const current = await seasonRaces(env, "current.json");
-  const year = Number(current[0]?.season) || new Date().getUTCFullYear();
-  // Perto do fim da temporada, o calendário do ano seguinte (se já saiu) entra junto
-  const lastRace = current.at(-1);
-  const next = !lastRace || startOf(lastRace) - 60 * 24 * 60 * MINUTE < Date.now() ? await seasonRaces(env, `${year + 1}.json`) : [];
-  const races = [...current, ...next];
+  const races = await scheduledRaces(env);
   if (!races.length) throw new Error("Calendário indisponível");
 
   const now = stamp(Date.now());
@@ -136,7 +107,7 @@ export async function buildAgenda(env: CacheEnv, url: URL) {
         ...(timed
           ? [`DTSTART:${stamp(start)}`, `DTEND:${stamp(start + session.minutes * MINUTE)}`]
           : [`DTSTART;VALUE=DATE:${session.moment!.date.replace(/-/g, "")}`]),
-        `SUMMARY:${escape(`🏎️ ${race.raceName} · ${session.label}`)}`,
+        `SUMMARY:${escape(`🏎️ ${raceName(race.raceName, lang)} · ${session.label}`)}`,
         `LOCATION:${escape(location)}`,
         `DESCRIPTION:${escape(`${t.follow} ${SITE}/sessao`)}`,
         `URL:${SITE}/sessao`,

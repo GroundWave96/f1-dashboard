@@ -1,5 +1,6 @@
 import React from "react";
 import { PastRace } from "../../../types/f1";
+import { raceName } from "../../../lib/raceNames";
 import { useLanguage } from "../../../i18n/LanguageContext";
 import Select from "../../ui/Select";
 import SegmentedControl from "../../ui/SegmentedControl";
@@ -10,6 +11,8 @@ interface RaceNavigationProps {
     currentRace: PastRace;
     viewMode: ViewMode;
     onViewChange: (mode: ViewMode) => void;
+    // Ano da temporada mais recente com resultados (a opção "current")
+    latestYear: number;
     selectedSeason: string;
     onSeasonChange: (season: string) => void;
     hasPrevious: boolean;
@@ -44,6 +47,7 @@ export default function RaceNavigation({
     currentRace,
     viewMode,
     onViewChange,
+    latestYear,
     selectedSeason,
     onSeasonChange,
     hasPrevious,
@@ -61,9 +65,8 @@ export default function RaceNavigation({
         year: "numeric",
     });
 
-    const currentYear = new Date().getFullYear();
-    const yearOptions = Array.from(new Array(currentYear - 1950), (_, index) => {
-        const year = String(currentYear - 1 - index);
+    const yearOptions = Array.from(new Array(latestYear - 1950), (_, index) => {
+        const year = String(latestYear - 1 - index);
         return { value: year, label: year };
     });
 
@@ -77,7 +80,7 @@ export default function RaceNavigation({
                         {isStandings ? `${dict.standings.season} ${currentRace.season}` : `${dict.results.round} ${currentRace.round} • ${formattedDate}`}
                     </span>
                     <h2 className="font-bold text-white uppercase tracking-wider leading-tight text-[clamp(1.2rem,0.9rem+1.1vw,2.1rem)] text-balance">
-                        {isStandings ? dict.standings.title : currentRace.raceName}
+                        {isStandings ? dict.standings.title : raceName(currentRace.raceName, lang)}
                     </h2>
                     <p className="text-zinc-400 text-xs sm:text-sm truncate hide-compact">
                         {isStandings ? (viewMode === "drivers" ? dict.standings.drivers : dict.standings.teams) : currentRace.Circuit.circuitName}
@@ -87,7 +90,7 @@ export default function RaceNavigation({
                 <div className="flex items-center justify-center lg:justify-end gap-2 shrink-0">
                     <Select
                         value={selectedSeason}
-                        options={[{ value: "current", label: dict.results.current }, ...yearOptions]}
+                        options={[{ value: "current", label: String(latestYear) }, ...yearOptions]}
                         onChange={onSeasonChange}
                         ariaLabel={dict.results.selectSeason}
                         align="right"

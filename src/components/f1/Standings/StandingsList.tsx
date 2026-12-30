@@ -102,7 +102,8 @@ export function DriverStandingsList({ standings, onSelect }: { standings: Driver
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={`https://flagcdn.com/w40/${nationalityToISO(row.Driver.nationality)}.png`} alt="" className="w-3.5 h-auto rounded-[2px] shrink-0" loading="lazy" />
-          <span className="truncate">{team?.name ?? dict.standings.noTeam}</span>
+          {/* Correu por mais de uma equipe no ano: mostra todas, a atual por último */}
+          <span className="truncate">{row.Constructors.map((c) => c.name).join(" · ") || dict.standings.noTeam}</span>
         </>
       ),
       onSelect: () => onSelect(row.Driver, team?.name || dict.standings.noTeam),

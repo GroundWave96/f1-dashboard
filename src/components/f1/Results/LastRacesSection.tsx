@@ -7,6 +7,8 @@ import { Driver, Constructor } from "../../../types/f1";
 import RaceNavigation, { ViewMode } from "./RaceNavigation";
 import ResultsList from "./ResultsList";
 import QualifyingList from "./QualifyingList";
+import { raceName } from "../../../lib/raceNames";
+import { latestResultsSeason } from "../../../lib/season";
 import { useLanguage } from "../../../i18n/LanguageContext";
 import Spinner from "../../ui/Spinner";
 import { ErrorIcon } from "../../ui/icons";
@@ -16,13 +18,17 @@ import ConstructorModal from "../Standings/ConstructorModal";
 
 type SessionTab = "race" | "sprint" | "qualifying";
 
-async function loadSeasonData(season: string) {
+async function loadSeasonData(choice: string) {
+    const latest = await latestResultsSeason();
+    const season = choice === "current" ? latest.key : choice;
     const [races, drivers, constructors] = await Promise.all([
         apiGetAllRaces(season, "results"),
         apiGet(`${season}/driverStandings.json?limit=100`),
         apiGet(`${season}/constructorStandings.json?limit=100`),
     ]);
     return {
+        season,
+        latestYear: Number(latest.year),
         races,
         standings: drivers.StandingsTable?.StandingsLists[0]?.DriverStandings ?? [],
         constructorStandings: constructors.StandingsTable?.StandingsLists[0]?.ConstructorStandings ?? [],
@@ -40,13 +46,15 @@ export default function LastRacesSection() {
     const [selectedDriver, setSelectedDriver] = useState<{ driver: Driver, constructorName: string } | null>(null);
     const [selectedConstructor, setSelectedConstructor] = useState<Constructor | null>(null);
 
-    const { dict } = useLanguage();
+    const { dict, lang } = useLanguage();
 
     const seasonData = useAsyncData(`results:${season}`, () => loadSeasonData(season));
-    const sprints = useAsyncData(seasonHasSprints(season) ? `sprints:${season}` : null, () => apiGetAllRaces(season, "sprint"));
+    // Como pedir a temporada escolhida à API: na virada do ano, "current" vira o ano anterior
+    const apiSeason = seasonData.data?.season ?? null;
+    const sprints = useAsyncData(apiSeason && seasonHasSprints(apiSeason) ? `sprints:${apiSeason}` : null, () => apiGetAllRaces(apiSeason!, "sprint"));
     const qualifying = useAsyncData(
-        viewMode === "races" && sessionTab === "qualifying" ? `quali:${season}` : null,
-        () => apiGetAllRaces(season, "qualifying")
+        apiSeason && viewMode === "races" && sessionTab === "qualifying" ? `quali:${apiSeason}` : null,
+        () => apiGetAllRaces(apiSeason!, "qualifying")
     );
 
     const handleSeasonChange = (newSeason: string) => {
@@ -115,7 +123,7 @@ export default function LastRacesSection() {
 
     const renderSession = () => {
         if (activeTab === "sprint" && sprintRace) {
-            return <ResultsList results={sprintRace.SprintResults ?? []} raceName={`${currentRace.raceName} — ${dict.results.sprintSession}`} />;
+            return <ResultsList results={sprintRace.SprintResults ?? []} raceName={`${raceName(currentRace.raceName, lang)} — ${dict.results.sprintSession}`} />;
         }
         if (activeTab === "qualifying") {
             if (qualifying.loading) {
@@ -136,7 +144,7 @@ export default function LastRacesSection() {
             const grid = Object.fromEntries((currentRace.Results ?? []).map((result) => [result.Driver.driverId, Number(result.grid)]));
             return <QualifyingList results={qualiRace.QualifyingResults} grid={currentRace.Results?.length ? grid : undefined} />;
         }
-        return <ResultsList results={currentRace.Results ?? []} raceName={currentRace.raceName} />;
+        return <ResultsList results={currentRace.Results ?? []} raceName={raceName(currentRace.raceName, lang)} />;
     };
 
     const sessionTabs = (
@@ -165,6 +173,7 @@ export default function LastRacesSection() {
                 currentRace={currentRace}
                 viewMode={viewMode}
                 onViewChange={setViewMode}
+                latestYear={seasonData.data.latestYear}
                 selectedSeason={season}
                 onSeasonChange={handleSeasonChange}
                 hasPrevious={hasPrevious}
@@ -195,7 +204,7 @@ export default function LastRacesSection() {
             {selectedConstructor && (
                 <ConstructorModal
                     constructorData={selectedConstructor}
-                    season={season}
+                    season={seasonData.data.season}
                     onClose={() => setSelectedConstructor(null)}
                 />
             )}

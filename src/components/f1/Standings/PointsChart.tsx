@@ -2,6 +2,8 @@
 
 import React, { useMemo, useState } from "react";
 import { apiGetAllRaces } from "../../../lib/api";
+import { shortRaceName } from "../../../lib/raceNames";
+import { latestResultsSeason } from "../../../lib/season";
 import { buildPointsTimeline } from "../../../lib/championship";
 import { useAsyncData, useElementSize } from "../../../lib/hooks";
 import { useLanguage } from "../../../i18n/LanguageContext";
@@ -20,12 +22,13 @@ const niceStep = (raw: number) => {
 };
 
 async function loadSeasonResults() {
-  const [races, sprints] = await Promise.all([apiGetAllRaces("current", "results"), apiGetAllRaces("current", "sprint")]);
+  const { key } = await latestResultsSeason();
+  const [races, sprints] = await Promise.all([apiGetAllRaces(key, "results"), apiGetAllRaces(key, "sprint")]);
   return { races, sprints };
 }
 
 export default function PointsChart() {
-  const { dict } = useLanguage();
+  const { dict, lang } = useLanguage();
   const [kind, setKind] = useState<"drivers" | "constructors">("drivers");
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
@@ -230,7 +233,7 @@ export default function PointsChart() {
             style={tooltipOnLeft ? { right: width - x(hoverIndex) + 12 } : { left: x(hoverIndex) + 12 }}
           >
             <div className="text-[10px] uppercase tracking-wider text-muted font-bold mb-1.5 whitespace-nowrap">
-              {dict.results.round} {rounds[hoverIndex - 1].round} • {rounds[hoverIndex - 1].raceName.replace(" Grand Prix", " GP")}
+              {dict.results.round} {rounds[hoverIndex - 1].round} • {shortRaceName(rounds[hoverIndex - 1].raceName, lang)}
             </div>
             <ul className="flex flex-col gap-1">
               {tooltipRows.map((row) => (

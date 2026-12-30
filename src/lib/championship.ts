@@ -62,6 +62,21 @@ export function computeTitleFight(entries: { id: string; points: number }[], ava
   return { contenders, leaderPoints, clinched };
 }
 
+/**
+ * Etapa em que o título foi decidido: a primeira em que nem somando todos os pontos ainda em jogo o segundo
+ * colocado alcançaria o líder.
+ */
+export function titleDecidedAt(season: string, calendar: Race[], races: PastRace[], sprints: PastRace[], kind: "drivers" | "constructors") {
+  const { series } = buildPointsTimeline(races, sprints, kind);
+  for (let i = 0; i < races.length; i++) {
+    const [first = 0, second = 0] = [...series.values()].map((points) => points[i] ?? 0).sort((a, b) => b - a);
+    const left = calendar.filter((race) => Number(race.round) > Number(races[i].round));
+    const available = maxPointsAvailable(season, { races: left.length, sprints: left.filter((race) => race.Sprint).length }, kind);
+    if (first - second > available) return { round: races[i].round, raceName: races[i].raceName, racesLeft: left.length };
+  }
+  return null;
+}
+
 // ---------- Evolução dos pontos ----------
 
 export interface PointsTimeline {

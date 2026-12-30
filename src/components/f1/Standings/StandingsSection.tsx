@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { apiGet } from "../../../lib/api";
+import { latestResultsSeason } from "../../../lib/season";
 import { useAsyncData } from "../../../lib/hooks";
 import { Driver, Constructor } from "../../../types/f1";
 import { ConstructorStandingsList, DriverStandingsList } from "./StandingsList";
@@ -18,12 +19,14 @@ type View = "drivers" | "constructors" | "evolution";
 const VIEWS: View[] = ["drivers", "constructors", "evolution"];
 
 async function loadStandings() {
+    const { key, year } = await latestResultsSeason();
     const [drivers, constructors] = await Promise.all([
-        apiGet("current/driverStandings.json?limit=100"),
-        apiGet("current/constructorStandings.json?limit=100"),
+        apiGet(`${key}/driverStandings.json?limit=100`),
+        apiGet(`${key}/constructorStandings.json?limit=100`),
     ]);
     return {
-        season: drivers.StandingsTable?.season ?? String(new Date().getFullYear()),
+        key,
+        season: year,
         drivers: drivers.StandingsTable?.StandingsLists[0]?.DriverStandings ?? [],
         constructors: constructors.StandingsTable?.StandingsLists[0]?.ConstructorStandings ?? [],
     };
@@ -122,7 +125,7 @@ export default function StandingsSection() {
             {selectedConstructor && (
                 <ConstructorModal
                     constructorData={selectedConstructor}
-                    season="current"
+                    season={data.key}
                     onClose={() => setSelectedConstructor(null)}
                 />
             )}

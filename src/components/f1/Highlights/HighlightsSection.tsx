@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { apiGet, apiGetAllRaces } from "../../../lib/api";
+import { latestResultsSeason } from "../../../lib/season";
 import { useAsyncData, useNow } from "../../../lib/hooks";
 import { Driver } from "../../../types/f1";
 import { useLanguage } from "../../../i18n/LanguageContext";
@@ -10,6 +11,7 @@ import { ErrorIcon } from "../../ui/icons";
 import LastRacePodium from "./LastRacePodium";
 import TitleFight from "./TitleFight";
 import SeasonStats from "./SeasonStats";
+import SeasonWinners from "./SeasonWinners";
 import CardDeck from "../../ui/CardDeck";
 import SectionHeader from "../../ui/SectionHeader";
 import DriverModal from "../Standings/DriverModal";
@@ -34,11 +36,7 @@ async function loadSeason(seasonKey: string) {
 }
 
 async function loadHighlights() {
-  const current = await loadSeason("current");
-  if (current.lastRace) return current;
-  // Temporada nova ainda sem corridas: mostra o resumo da anterior até a primeira largada
-  const previous = await loadSeason(String(Number(current.season) - 1));
-  return previous.lastRace ? previous : current;
+  return loadSeason((await latestResultsSeason()).key);
 }
 
 export default function HighlightsSection() {
@@ -69,18 +67,22 @@ export default function HighlightsSection() {
     );
   }
 
+  // Todas as etapas já têm resultado: a temporada acabou
+  const seasonDone = data.races.length > 0 && data.races.length >= data.calendar.length;
+  const openDriver = (driver: Driver, constructorName: string) => setSelectedDriver({ driver, constructorName });
+
   return (
     <div className="shell h-full flex flex-col gap-4 sm:gap-6 py-4 sm:py-6">
       <SectionHeader eyebrow={dict.highlights.title} title={`${dict.highlights.heading} ${data.season}`} />
 
       {data.lastRace ? (
-        <CardDeck labels={[dict.highlights.lastRace, dict.highlights.titleFight, dict.highlights.seasonNumbers]}>
+        <CardDeck labels={[seasonDone ? dict.seasonHub.raceByRace : dict.highlights.lastRace, seasonDone ? dict.seasonHub.finalStandings : dict.highlights.titleFight, dict.highlights.seasonNumbers]}>
           {[
-            <LastRacePodium
-              key="podium"
-              race={data.lastRace}
-              onDriverClick={(driver, constructorName) => setSelectedDriver({ driver, constructorName })}
-            />,
+            seasonDone ? (
+              <SeasonWinners key="winners" races={data.races} onDriverClick={openDriver} />
+            ) : (
+              <LastRacePodium key="podium" race={data.lastRace} onDriverClick={openDriver} />
+            ),
             <TitleFight
               key="title"
               season={data.season}

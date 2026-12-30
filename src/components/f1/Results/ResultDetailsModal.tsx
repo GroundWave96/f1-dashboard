@@ -4,7 +4,7 @@ import React from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { RaceResult } from "../../../types/f1";
-import { getConstructorLogo, getResultOutcome, nationalityToISO, OUTCOME_LABEL, translateStatus } from "../../../lib/f1-utils";
+import { getConstructorLogo, getResultOutcome, isLapped, nationalityToISO, OUTCOME_LABEL, translateStatus } from "../../../lib/f1-utils";
 import { useDialog } from "../../../lib/hooks";
 import { useLanguage } from "../../../i18n/LanguageContext";
 
@@ -84,7 +84,7 @@ export default function ResultDetailsModal({ result, leaderLaps, raceName, onClo
 
           <div className={tile}>
             <span className={label}>{dict.results.totalTime}</span>
-            <span className="font-mono text-sm font-bold text-zinc-200 break-all">{result.Time ? result.Time.time : statusText}</span>
+            <span className="font-mono text-sm font-bold text-zinc-200 break-all">{result.Time && !isLapped(result) ? result.Time.time : statusText}</span>
             <span className="text-xs text-muted mt-0.5">{result.laps} {dict.results.laps}</span>
           </div>
 

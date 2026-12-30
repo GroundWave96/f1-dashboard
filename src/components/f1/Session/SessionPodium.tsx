@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useLanguage } from "../../../i18n/LanguageContext";
-import { type DriverSummary, formatLap, formatRaceTime, gridChange, headshot, isQualifyingKind, isRaceKind, qualiGap, type SessionKind } from "../../../lib/openf1";
+import { type DriverSummary, formatLap, formatRaceTime, gridChange, headshot, lapsGap, isQualifyingKind, isRaceKind, qualiGap, type SessionKind } from "../../../lib/openf1";
 import { usePlace } from "./GridInfo";
 
 interface SessionPodiumProps {
@@ -12,7 +12,7 @@ interface SessionPodiumProps {
 
 /** Os três primeiros da sessão em cards com a foto do piloto na cor da equipe (2º | 1º | 3º). */
 export default function SessionPodium({ rows, kind }: SessionPodiumProps) {
-  const { dict } = useLanguage();
+  const { dict, lang } = useLanguage();
   const place = usePlace();
   const top = rows.slice(0, 3);
   if (top.length < 3) return null;
@@ -22,7 +22,7 @@ export default function SessionPodium({ rows, kind }: SessionPodiumProps) {
   const detail = (row: DriverSummary) => {
     if (isRaceKind(kind)) {
       if (row === leader) return row.raceTime ? formatRaceTime(row.raceTime) : "";
-      return typeof row.raceGap === "number" ? `+${row.raceGap.toFixed(3)}s` : (row.raceGap ?? "");
+      return typeof row.raceGap === "number" ? `+${row.raceGap.toFixed(3)}s` : lapsGap(row.raceGap, lang);
     }
     if (isQualifyingKind(kind) && leader.qualiTime !== null) {
       const gap = qualiGap(row, leader);

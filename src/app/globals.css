@@ -124,6 +124,10 @@ html {
 @media (min-width: 720px) and (min-height: 600px) {
   .screen-fill { height: calc(100dvh - var(--chrome-top) - var(--chrome-bottom)); }
 }
+/* Entre temporadas, em pé (tablet), os dois painéis não cabem numa tela: a altura é a do conteúdo */
+@media (orientation: portrait) {
+  .screen-fill:has([data-season-hub]) { height: auto; }
+}
 /* Mesma ideia, só em telas deitadas (computador/tablet deitado): para blocos que, em pé,
    ficam melhor com a altura do próprio conteúdo numa página que já rola */
 .screen-fill-wide {

@@ -1,12 +1,15 @@
 "use client";
 
 import React, { useState } from "react";
-import { apiGetAllRaces, loadCalendar } from "../../../lib/api";
+import { apiGetAllRaces } from "../../../lib/api";
+import { shortRaceName } from "../../../lib/raceNames";
+import { latestResultsSeason, loadSeasons, type SeasonCalendar } from "../../../lib/season";
 import { useAsyncData, useMediaQuery, useNow } from "../../../lib/hooks";
 import { getRaceSessions, getRaceStart, isWeekendActive, isWeekendOver } from "../../../lib/sessions";
 import { useLanguage } from "../../../i18n/LanguageContext";
 import { countryToISO } from "../../../lib/f1-utils";
-import { Race } from "../../../types/f1";
+import type { Driver, Race } from "../../../types/f1";
+import SegmentedControl from "../../ui/SegmentedControl";
 import Spinner from "../../ui/Spinner";
 import SectionHeader from "../../ui/SectionHeader";
 import { ErrorIcon, TrophyIcon } from "../../ui/icons";
@@ -15,13 +18,12 @@ import TrackOutline from "./TrackOutline";
 import AgendaSubscribe from "./AgendaSubscribe";
 
 
-async function loadWinners() {
-  const races = await apiGetAllRaces("current", "results");
+async function loadWinners(year: string) {
+  const { key, year: latest } = await latestResultsSeason();
+  if (year !== latest && Number(year) > Number(latest)) return new Map<string, Driver | undefined>();
+  const races = await apiGetAllRaces(year === latest ? key : year, "results");
   return new Map(races.map((race) => [race.round, race.Results?.[0]?.Driver]));
 }
-
-// "Mexico City Grand Prix" -> "Mexico City" (o card já diz que é um GP)
-const shortRaceName = (name: string) => name.replace(/\s*Grand Prix\s*/i, " ").replace(/\s+/g, " ").trim();
 
 export default function CalendarSection() {
   const [selected, setSelected] = useState<Race | null>(null);
@@ -31,10 +33,15 @@ export default function CalendarSection() {
   // O desenho da pista só aparece na grade de cards (a partir de 640px); no celular nem é baixado
   const showTracks = useMediaQuery("(min-width: 640px)");
 
-  const calendar = useAsyncData("calendar:current", loadCalendar);
-  const { data: winners } = useAsyncData("winners:current", loadWinners);
-  const races = calendar.data ?? [];
-  const season = races[0]?.season ?? "";
+  const calendar = useAsyncData("seasons", loadSeasons);
+  const { upcoming, finished } = calendar.data ?? {};
+  // Entre temporadas dá para ver as duas; abre na que vem
+  const seasons = [finished, upcoming].filter((s): s is SeasonCalendar => Boolean(s));
+  const [pickedYear, setPickedYear] = useState<string | null>(null);
+  const shown = seasons.find((s) => s.year === pickedYear) ?? upcoming ?? finished ?? null;
+  const races = shown?.races ?? [];
+  const season = shown?.year ?? "";
+  const { data: winners } = useAsyncData(shown ? `winners:${season}` : null, () => loadWinners(season));
   const nextRound = races.find((race) => !isWeekendOver(race, now))?.round;
 
   const formatDay = (date: Date) =>
@@ -68,7 +75,20 @@ export default function CalendarSection() {
 
   return (
     <div className="shell h-full flex flex-col gap-4 sm:gap-6 py-4 sm:py-6">
-      <SectionHeader eyebrow={dict.calendar.title} title={season} actions={<AgendaSubscribe />} />
+      <SectionHeader eyebrow={dict.calendar.title} title={season} actions={
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {seasons.length > 1 && (
+              <SegmentedControl
+                className="w-44"
+                ariaLabel={dict.calendar.pickSeason}
+                value={season}
+                onChange={setPickedYear}
+                options={seasons.map((s) => ({ value: s.year, label: s.year }))}
+              />
+            )}
+            <AgendaSubscribe />
+          </div>
+        } />
 
       {/* Celular: lista (a página rola). A partir de 640px: grade de cards que preenche a altura da tela. */}
       <ol className="cal-grid fill:flex-1 fill:min-h-0 fill:overflow-y-auto fill:overscroll-contain custom-scrollbar">
@@ -90,7 +110,7 @@ export default function CalendarSection() {
           const trackTone = isLive || isNext ? "text-red-500/45 group-hover:text-red-500/70" : isDone ? "text-zinc-700/80 group-hover:text-zinc-600" : "text-zinc-600/70 group-hover:text-zinc-500";
 
           return (
-            <li key={race.round} data-round={race.round} className="reveal min-w-0" style={{ "--i": Math.floor(index / 4) + 1 } as React.CSSProperties}>
+            <li key={`${season}-${race.round}`} data-round={race.round} className="reveal min-w-0" style={{ "--i": Math.floor(index / 4) + 1 } as React.CSSProperties}>
               <button
                 type="button"
                 onClick={() => setSelected(race)}
@@ -131,7 +151,7 @@ export default function CalendarSection() {
                   />
                   <span className="flex flex-col min-w-0 leading-tight">
                     <span className={`font-bold uppercase tracking-wide text-sm lg:text-[15px] truncate ${isDone ? "text-zinc-400" : "text-white"}`}>
-                      {shortRaceName(race.raceName)}
+                      {shortRaceName(race.raceName, lang)}
                     </span>
                     <span className="sm:hidden text-[11px] text-muted truncate">{dateRange(race)}</span>
                   </span>

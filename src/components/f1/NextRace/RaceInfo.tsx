@@ -3,6 +3,7 @@
 import React from "react";
 import { Race } from "../../../types/f1";
 import { useLanguage } from "../../../i18n/LanguageContext";
+import { raceName } from "../../../lib/raceNames";
 import StartAlerts from "./StartAlerts";
 
 interface RaceInfoProps {
@@ -50,7 +51,7 @@ export default function RaceInfo({ race, seasonLabel }: RaceInfoProps) {
             `DTSTAMP:${formatICSDate(new Date())}`,
             `DTSTART:${formatICSDate(startDate)}`,
             `DTEND:${formatICSDate(endDate)}`,
-            `SUMMARY:${escapeICSText(`🏎️ F1: ${race.raceName}`)}`,
+            `SUMMARY:${escapeICSText(`🏎️ F1: ${raceName(race.raceName, lang)}`)}`,
             `DESCRIPTION:${escapeICSText(dict.nextRace.calendarDesc || "Corrida gerada via F1Dash.")}`,
             `LOCATION:${escapeICSText(`${race.Circuit.circuitName}, ${race.Circuit.Location.locality}, ${race.Circuit.Location.country}`)}`,
             "END:VEVENT",
@@ -65,7 +66,7 @@ export default function RaceInfo({ race, seasonLabel }: RaceInfoProps) {
         
     } else {
         const formatGoogleDate = (date: Date) => date.toISOString().replace(/-|:|\.\d+/g, "").substring(0, 15) + "Z";
-        const title = encodeURIComponent(`🏎️ F1: ${race.raceName}`);
+        const title = encodeURIComponent(`🏎️ F1: ${raceName(race.raceName, lang)}`);
         const details = encodeURIComponent(dict.nextRace.calendarDesc || "Corrida gerada via F1Dash.");
         const location = encodeURIComponent(`${race.Circuit.circuitName}, ${race.Circuit.Location.locality}, ${race.Circuit.Location.country}`);
         const dates = `${formatGoogleDate(startDate)}/${formatGoogleDate(endDate)}`;
@@ -89,7 +90,7 @@ export default function RaceInfo({ race, seasonLabel }: RaceInfoProps) {
         )}
       </div>
       <h2 className="font-bold text-white uppercase tracking-wider leading-[1.05] text-balance text-[clamp(1.35rem,min(4.4vh,6.2vw)+0.2rem,3rem)] lg:landscape:text-[clamp(2rem,5.2vh,3.75rem)]">
-        {race.raceName}
+        {raceName(race.raceName, lang)}
       </h2>
       <p className="text-zinc-400 text-xs sm:text-sm lg:text-base mt-1.5 [@media(max-height:500px)]:hidden">
         {race.Circuit.circuitName} • {race.Circuit.Location.locality}, {race.Circuit.Location.country}

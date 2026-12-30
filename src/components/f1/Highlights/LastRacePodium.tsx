@@ -4,6 +4,7 @@ import React from "react";
 import Image from "next/image";
 import { Driver, PastRace, RaceResult } from "../../../types/f1";
 import { getConstructorLogo, getResultOutcome, nationalityToISO } from "../../../lib/f1-utils";
+import { raceName } from "../../../lib/raceNames";
 import { useLanguage } from "../../../i18n/LanguageContext";
 
 interface LastRacePodiumProps {
@@ -74,7 +75,7 @@ export default function LastRacePodium({ race, onDriverClick }: LastRacePodiumPr
         <span className="text-red-500 font-bold uppercase tracking-widest text-[10px]">
           {dict.highlights.lastRace} • {dict.results.round} {race.round} • {date}
         </span>
-        <h3 className="text-lg sm:text-xl font-bold text-white uppercase tracking-wider leading-tight line-clamp-2 text-balance">{race.raceName}</h3>
+        <h3 className="text-lg sm:text-xl font-bold text-white uppercase tracking-wider leading-tight line-clamp-2 text-balance">{raceName(race.raceName, lang)}</h3>
         <span className="text-xs text-muted truncate hide-short">{race.Circuit.circuitName}</span>
       </div>
 

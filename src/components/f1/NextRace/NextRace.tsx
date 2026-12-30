@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { apiGet, loadCalendar } from "../../../lib/api";
+import { loadSeasons } from "../../../lib/season";
 import { useAsyncData, useNow } from "../../../lib/hooks";
 import { getRaceSessions, getWeekendState, isWeekendOver, RaceSession, WeekendState } from "../../../lib/sessions";
 import RaceInfo from "./RaceInfo";
@@ -10,18 +10,15 @@ import TrackMap from "./TrackMap";
 import WeekendSchedule from "./WeekendSchedule";
 import RaceExtras from "./RaceExtras";
 import CircuitFacts from "./CircuitFacts";
-import SeasonOver from "./SeasonOver";
+import SeasonHub from "./SeasonHub";
 import Spinner from "../../ui/Spinner";
 import { ErrorIcon } from "../../ui/icons";
 import { useLanguage } from "../../../i18n/LanguageContext";
 
 
-// Quando a temporada atual acabou, a Jolpica já devolve a 1ª corrida da próxima (se o calendário saiu)
-async function loadNextSeasonRace() {
-  const data = await apiGet("current/next.json");
-  const race = data.RaceTable?.Races[0];
-  return race && !isWeekendOver(race, Date.now()) ? race : null;
-}
+// Entre temporadas, o cartão da próxima corrida (previsão do tempo, contagem do treino) só faz sentido perto
+// dela; antes disso, a tela mostra os campeões e o que vem no ano seguinte
+const HUB_UNTIL = 14 * 24 * 60 * 60 * 1000;
 
 function CheckeredFlag() {
   return (
@@ -91,27 +88,28 @@ export default function NextRace() {
   const { dict } = useLanguage();
   const now = useNow(1000);
 
-  const calendar = useAsyncData("calendar:current", loadCalendar);
-  const races = calendar.data;
-  const upcoming = races?.find((race) => !isWeekendOver(race, now));
-  const nextSeason = useAsyncData(races && !upcoming ? "next-season-race" : null, loadNextSeasonRace);
-  const race = upcoming ?? nextSeason.data ?? null;
+  const seasons = useAsyncData("seasons", loadSeasons);
+  const upcoming = seasons.data?.upcoming ?? null;
+  const finished = seasons.data?.finished ?? null;
+  const race = upcoming?.races.find((r) => !isWeekendOver(r, now)) ?? null;
+  const firstSession = race ? getRaceSessions(race)[0]?.start.getTime() : undefined;
+  const offSeason = finished !== null && (!race || (race.round === "1" && firstSession !== undefined && firstSession - now > HUB_UNTIL));
 
   const renderStatus = (content: React.ReactNode) => (
     // Ocupa a tela inteira enquanto carrega (como o cartão pronto): o que vem abaixo fica fora da tela e não
     // "pula" quando os dados chegam
-    <div className="shell h-full min-h-[calc(100svh-var(--chrome-top)-var(--chrome-bottom))] flex flex-col py-4 sm:py-6">
+    <div className="shell h-full min-h-[calc(100svh-var(--chrome-top))] fill:min-h-0 flex flex-col py-4 sm:py-6">
       <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-2">
         {content}
       </div>
     </div>
   );
 
-  if (calendar.loading || nextSeason.loading) {
+  if (seasons.loading) {
     return renderStatus(<Spinner />);
   }
 
-  if (calendar.error) {
+  if (seasons.error) {
     return renderStatus(
       <>
         <ErrorIcon className="w-12 h-12 mb-2 opacity-50 text-red-500" />
@@ -119,20 +117,22 @@ export default function NextRace() {
         <span className="text-muted text-xs text-center px-4 mb-2">
           {dict.errors.nextRaceMsg}
         </span>
-        <button onClick={calendar.reload} className="px-4 py-2 bg-zinc-800 text-white rounded hover:bg-zinc-700 font-bold text-sm transition-[background-color,scale] duration-150 motion-safe:active:scale-[0.96]">
+        <button onClick={seasons.reload} className="px-4 py-2 bg-zinc-800 text-white rounded hover:bg-zinc-700 font-bold text-sm transition-[background-color,scale] duration-150 motion-safe:active:scale-[0.96]">
           {dict.errors.tryAgain}
         </button>
       </>
     );
   }
 
+  if (offSeason && finished) {
+    return <SeasonHub finished={finished} upcoming={upcoming} testing={seasons.data?.testing ?? null} now={now} />;
+  }
   if (!race) {
-    return renderStatus(<SeasonOver />);
+    return renderStatus(<p className="max-w-sm text-center text-sm leading-relaxed text-zinc-300">{dict.nextRace.nextSeasonSoon}</p>);
   }
 
   const sessions = getRaceSessions(race);
   const state = getWeekendState(sessions, now);
-  const isNextSeason = Boolean(races?.length) && race.season !== races?.[0]?.season;
 
   // O card ocupa exatamente a altura disponível; o mapa é a parte "elástica" que cresce ou encolhe,
   // então nada precisa de rolagem. Retrato (celular/tablet/monitor vertical): uma coluna.
@@ -146,7 +146,7 @@ export default function NextRace() {
         style={{ "--i": 1 } as React.CSSProperties}
       >
         <div className="shrink-0 landscape:shrink landscape:flex-1 landscape:basis-0 min-w-0 flex flex-col items-center landscape:items-start landscape:justify-between gap-[clamp(0.6rem,2vh,1.6rem)]">
-          <RaceInfo race={race} seasonLabel={isNextSeason ? `${dict.standings.season} ${race.season}` : undefined} />
+          <RaceInfo race={race} seasonLabel={finished ? `${dict.standings.season} ${race.season}` : undefined} />
           <SessionStatus state={state} now={now} />
           <div className="w-full flex flex-col items-center landscape:items-start gap-[clamp(0.6rem,2vh,1.6rem)]">
             <WeekendSchedule sessions={sessions} now={now} />

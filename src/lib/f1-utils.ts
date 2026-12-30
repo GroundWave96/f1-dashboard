@@ -300,6 +300,9 @@ const statusPt: Record<string, string> = {
   'Injury': 'Lesão',
 };
 
+/** Levou volta do vencedor: o "tempo" que a Jolpica manda é o da bandeirada dele, não a diferença. */
+export const isLapped = (result: { status: string }) => result.status === 'Lapped' || /^\+\d+ Laps?$/.test(result.status);
+
 /** Traduz o status de um resultado. `lapsDown` = voltas atrás do vencedor (para "Lapped"). */
 export const translateStatus = (status: string, lang: 'pt' | 'en', lapsDown = 0): string => {
   const lapped = status === 'Lapped' || /^\+\d+ Laps?$/.test(status);

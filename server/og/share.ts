@@ -6,6 +6,7 @@
  * pede e fica guardada no banco; o endereço dela leva uma "versão" calculada dos dados, então se o
  * resultado mudar (punição depois da corrida, nova etapa no campeonato) sai uma imagem nova.
  */
+import { raceName } from "../../src/lib/raceNames";
 import { type CacheEnv, getOrFetch } from "../cache";
 import { driverCard, type DriverCardData, sessionCard, type SessionCardData } from "./cards";
 
@@ -113,9 +114,10 @@ async function sessionContent(env: CacheEnv, sessionKey: number) {
     return { position: `${r.position}º`, acronym: d.name_acronym, name: `${d.first_name} ${d.last_name}`, value, color: color(d.team_colour) };
   });
 
+  const gp = raceName(meeting.meeting_name, "pt");
   const names = top.map((r) => byNumber.get(r.driver_number)!.last_name);
   const card: SessionCardData = {
-    meeting: meeting.meeting_name,
+    meeting: gp,
     subtitle: `${label} · ${session.year}`,
     rows,
     footer: race ? "Pneus, posições volta a volta, ultrapassagens e rádio das equipes" : "Tempos, pneus, setores e comparação de voltas",
@@ -130,9 +132,9 @@ async function sessionContent(env: CacheEnv, sessionKey: number) {
   return {
     card,
     settled,
-    title: `${label} · ${meeting.meeting_name} ${session.year}`,
+    title: `${label} · ${gp} ${session.year}`,
     description,
-    alt: `${label} do ${meeting.meeting_name} ${session.year}: ${rows.map((r) => `${r.position} ${r.name}`).join(", ")}`,
+    alt: `${label} do ${gp} ${session.year}: ${rows.map((r) => `${r.position} ${r.name}`).join(", ")}`,
   };
 }
 
@@ -146,13 +148,11 @@ interface Standing {
 
 /** Piloto: posição, pontos, vitórias e distância para o líder no campeonato atual. */
 async function driverContent(env: CacheEnv, driverId: string) {
-  const standings = await data<{ MRData: { StandingsTable: { season: string; StandingsLists: { DriverStandings: Standing[] }[] } } }>(
-    env,
-    "jolpica",
-    "current/driverStandings.json",
-    "limit=100",
-  );
-  const table = standings.MRData.StandingsTable;
+  type Table = { MRData: { StandingsTable: { season: string; StandingsLists: { DriverStandings: Standing[] }[] } } };
+  const load = async (season: string) => (await data<Table>(env, "jolpica", `${season}/driverStandings.json`, "limit=100")).MRData.StandingsTable;
+  let table = await load("current");
+  // Virada do ano: a temporada nova ainda não tem classificação; vale a anterior
+  if (!table.StandingsLists[0]) table = await load(String(Number(table.season) - 1));
   const list = table.StandingsLists[0]?.DriverStandings ?? [];
   const entry = list.find((s) => s.Driver.driverId === driverId);
   if (!entry) return null;

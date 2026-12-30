@@ -16,6 +16,7 @@ import {
   sessionIsLive,
   sessionKind,
 } from "../../../lib/openf1";
+import { raceName } from "../../../lib/raceNames";
 import SectionHeader from "../../ui/SectionHeader";
 import Select from "../../ui/Select";
 import Spinner from "../../ui/Spinner";
@@ -38,7 +39,7 @@ import LapCompare from "./LapCompare";
  * (OpenF1, de 2023 para cá). Abre na última sessão com dados; a escolha fica no endereço (?s=11407).
  */
 export default function SessionPage() {
-  const { dict } = useLanguage();
+  const { dict, lang } = useLanguage();
   const t = dict.session;
   const router = useRouter();
   // Análises (pneus, linha do tempo...): os atalhos do topo leem os blocos daqui
@@ -128,7 +129,7 @@ export default function SessionPage() {
   return (
     <div className="shell flex flex-col gap-4 sm:gap-5 py-4 sm:py-6">
       <SectionHeader
-        eyebrow={meeting ? `${meeting.meeting_name} · ${selected.year}` : t.title}
+        eyebrow={meeting ? `${raceName(meeting.meeting_name, lang)} · ${selected.year}` : t.title}
         title={sessionLabel(selected)}
         actions={
           <div className="flex items-center gap-2">
@@ -137,7 +138,7 @@ export default function SessionPage() {
                 ariaLabel={t.pickMeeting}
                 align="right"
                 value={String(selected.meeting_key)}
-                options={startedMeetings.map((m) => ({ value: String(m.meeting_key), label: m.meeting_name }))}
+                options={startedMeetings.map((m) => ({ value: String(m.meeting_key), label: raceName(m.meeting_name, lang) }))}
                 onChange={(value) => {
                   const ready = sessions.filter((s) => s.meeting_key === Number(value) && sessionDataReady(s, now));
                   const target = ready.at(-1) ?? sessions.find((s) => s.meeting_key === Number(value));
@@ -148,7 +149,7 @@ export default function SessionPage() {
             {selectedReady && (
               <ShareButton
                 path={`/sessao?s=${selected.session_key}`}
-                title={`${sessionLabel(selected)} · ${meeting?.meeting_name ?? ""} ${selected.year}`.trim()}
+                title={`${sessionLabel(selected)} · ${meeting ? raceName(meeting.meeting_name, lang) : ""} ${selected.year}`.trim()}
               />
             )}
           </div>

@@ -9,6 +9,7 @@ import {
   gridChange,
   isQualifyingKind,
   isRaceKind,
+  lapsGap,
   qualiGap,
   qualiStageBests,
   type SessionKind,
@@ -30,7 +31,7 @@ interface TimingTableProps {
  * Na qualificação e na corrida mostra também a posição no grid de largada (depois das punições).
  */
 export default function TimingTable({ rows, kind, fastestLap, hasGrid = false }: TimingTableProps) {
-  const { dict } = useLanguage();
+  const { dict, lang } = useLanguage();
   const t = dict.session;
   const quali = isQualifyingKind(kind);
   const race = isRaceKind(kind);
@@ -45,7 +46,7 @@ export default function TimingTable({ rows, kind, fastestLap, hasGrid = false }:
     if (row.status) return t.status[row.status];
     if (race) {
       if (row === leader) return row.raceTime ? formatRaceTime(row.raceTime) : "";
-      return typeof row.raceGap === "number" ? `+${row.raceGap.toFixed(3)}` : (row.raceGap ?? "");
+      return typeof row.raceGap === "number" ? `+${row.raceGap.toFixed(3)}` : lapsGap(row.raceGap, lang);
     }
     if (row === leader) return "";
     if (quali && leader.qualiTime !== null) {

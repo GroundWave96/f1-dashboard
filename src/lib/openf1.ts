@@ -5,6 +5,8 @@
  * No plano gratuito do OpenF1 os dados de cada sessão aparecem ~30 minutos depois do fim dela.
  */
 
+import { type CalendarMeeting, type CalendarSession, racesFromOpenF1, testingFromOpenF1 } from "./openf1Calendar";
+
 const SITE_API = "/api/openf1/";
 const OPENF1 = "https://api.openf1.org/v1/";
 
@@ -234,6 +236,22 @@ export const DATA_DELAY_MS = 35 * 60_000;
 export const sessionDataReady = (session: OF1Session, now: number) => Date.parse(session.date_end) + DATA_DELAY_MS < now;
 export const sessionIsLive = (session: OF1Session, now: number) =>
   Date.parse(session.date_start) <= now && now < Date.parse(session.date_end);
+
+/** Calendário de um ano no formato da Jolpica (o OpenF1 publica antes dela) e os testes de pré-temporada. */
+export async function loadOpenF1Calendar(year: number) {
+  const [meetings, sessions] = await Promise.all([
+    openF1<CalendarMeeting[]>("meetings", `year=${year}`),
+    openF1<CalendarSession[]>("sessions", `year=${year}`),
+  ]);
+  return { races: racesFromOpenF1(meetings, sessions), testing: testingFromOpenF1(meetings) };
+}
+
+/** Pilotos da última corrida de um ano (fotos e cores oficiais). */
+export async function loadSeasonDrivers(year: number): Promise<OF1Driver[]> {
+  const sessions = await openF1<OF1Session[]>("sessions", `year=${year}`);
+  const last = sessions.filter((s) => sessionKind(s) === "race" && !s.is_cancelled && sessionDataReady(s, Date.now())).at(-1);
+  return last ? openF1<OF1Driver[]>("drivers", `session_key=${last.session_key}`) : [];
+}
 
 /** Sessões e etapas do ano (se o ano ainda não teve nenhuma sessão, usa o anterior). */
 export async function loadSeasonSessions(now: number) {
@@ -471,3 +489,7 @@ export function formatRaceTime(seconds: number) {
 
 /** Foto do piloto em resolução maior que a padrão do OpenF1 (1col → 4col). */
 export const headshot = (driver: OF1Driver) => driver.headshot_url?.replace("/1col/", "/4col/") ?? null;
+
+/** Diferença em voltas ("+1 LAP") no idioma do site: "+1 volta", "+2 voltas". */
+export const lapsGap = (gap: string | null, lang: string) =>
+  lang === "pt" ? (gap ?? "").replace(/LAPS\b/i, "voltas").replace(/LAP\b/i, "volta") : (gap ?? "").replace(/LAPS\b/, "laps").replace(/LAP\b/, "lap");
